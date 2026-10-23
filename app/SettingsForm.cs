@@ -96,6 +96,7 @@ public sealed class SettingsForm : Form
         else if (type == "openSister" && msg!["id"]?.GetValueKind() == JsonValueKind.String) Ecosystem.OpenSister((string)msg["id"]!);
         else if (type == "pickBackground") PickBackground();
         else if (type == "checkUpdates") _ = CheckUpdates();
+        else if (type == "whatsNew") _main.ShowWhatsNew();
         else if (type == "resetBackground")
         {
             RemovePickedBackground();

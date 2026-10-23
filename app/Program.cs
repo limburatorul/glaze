@@ -21,10 +21,16 @@ internal static class Program
             return;
         }
         ApplicationConfiguration.Initialize();
+        // Before anything opens a data file; after the mutex, so a second start never moves anything.
+        Data.Move();
         Resources.Extract();
         Ecosystem.WriteCard();
         var form = new MainForm(url);
         form.Load += (_, _) => _ = Listen(form);
+        // Started again by the update script because the installer did not run (Updater.InstallAndRestart).
+        if (args.Contains(Updater.Declined))
+            form.Shown += (_, _) => MessageBox.Show(form, $"Update not installed. Windows' permission was declined or the installer stopped, so Glaze carries on with {Updater.Current}.",
+                "Glaze", MessageBoxButtons.OK, MessageBoxIcon.Information);
         Application.Run(form);
     }
 

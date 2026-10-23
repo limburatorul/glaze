@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Glaze's own sources (all but Program.cs, whose Main this replaces) and its embedded page files, so the
+       test runs the code that ships. See Program.cs here for what it checks. Run it from the repo
+       folder with: dotnet run, project test\ProfileMove. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Glaze</RootNamespace>
+    <Version>2.2.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4258.31" />
+    <Compile Include="..\..\app\*.cs" Exclude="..\..\app\Program.cs" />
+    <EmbeddedResource Include="..\..\style.css;..\..\settings.html;..\..\whatsnew.html;..\..\background.png;..\..\build\icon.png;..\..\app\page.js;..\..\app\frame.js" LogicalName="web/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\extensions\**\*" LogicalName="ext/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>

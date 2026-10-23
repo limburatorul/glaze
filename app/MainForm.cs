@@ -24,6 +24,9 @@ public sealed class MainForm : Form
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(0x0e, 0x0e, 0x12) };
     private CoreWebView2Environment? _env;
     private SettingsForm? _settings;
+    private WhatsNewForm? _whatsNew;
+    // The last version whose What's new was closed.
+    private static string SeenFile => Path.Combine(Data.Dir, "whats-new-seen.txt");
     private string _frameJs = "", _pageJs = "", _baseCss = "";
     private (FormWindowState State, Rectangle Bounds)? _beforeFullScreen;
     // The page a start was asked to open (a youtube.com address on the command line), else YouTube's home.
@@ -49,7 +52,7 @@ public sealed class MainForm : Form
     {
         try
         {
-            _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Resources.DataDir, "WebView2"),
+            _env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Data.Browser, "WebView2"),
                 new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = true });
             await _web.EnsureCoreWebView2Async(_env);
         }
@@ -96,11 +99,19 @@ public sealed class MainForm : Form
         core.Navigate(_startUrl);
 
         Updater.StartChecks(this);
+
+        // Once after an update, and on the first start: this version's notes, or every one since the last
+        // seen. Counted as seen when closed, not when opened, so notes that never reached the screen come back.
+        var seen = File.Exists(SeenFile) ? File.ReadAllText(SeenFile).Trim() : "";
+        if (seen != Updater.Current.ToString()) ShowWhatsNew(seen);
     }
 
     /// <summary>Every unpacked extension bundled in the exe (SponsorBlock). Installed into the profile
-    /// once; after that WebView2 loads it itself from the same folder, which each update rewrites.</summary>
-    private static async Task LoadExtensions(CoreWebView2Profile profile)
+    /// once; after that WebView2 loads it itself from the same folder, which each update rewrites.
+    /// The profile records that folder's full path. Once the data moved (2.2) the recorded folder is gone,
+    /// WebView2 no longer lists the extension, and it is added again from the new one, here - measured by
+    /// test\ProfileMove, which also shows the sign-in cookies surviving the move.</summary>
+    internal static async Task LoadExtensions(CoreWebView2Profile profile)
     {
         if (!Directory.Exists(Resources.Extensions)) return;
         var installed = await profile.GetBrowserExtensionsAsync();
@@ -118,8 +129,7 @@ public sealed class MainForm : Form
     }
 
     /// <summary>Where the image picked in Settings is kept, as background.jpg / .png / .webp.</summary>
-    public static readonly string PickedBackgroundDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Glaze");
+    public static string PickedBackgroundDir => Data.Dir;
     public static readonly string[] BackgroundTypes = ["jpg", "png", "webp"];
 
     /// <summary>The wallpaper behind the glass: the image picked in Settings, else a background.* next to
@@ -217,6 +227,22 @@ public sealed class MainForm : Form
         }
     }
 
+    /// <summary>What's new: <paramref name="since"/> null for every release (Settings), "" for this version's,
+    /// a version for everything after it.</summary>
+    public void ShowWhatsNew(string? since = null)
+    {
+        if (_env == null) return;
+        if (_whatsNew != null) { _whatsNew.Activate(); return; }
+        _whatsNew = new WhatsNewForm(this, _env, since);
+        _whatsNew.FormClosed += (_, _) =>
+        {
+            if (_whatsNew == null) return; // Glaze is closing (OnFormClosing): not read
+            _whatsNew = null;
+            File.WriteAllText(SeenFile, Updater.Current.ToString());
+        };
+        _whatsNew.Show(this);
+    }
+
     public void ShowSettings()
     {
         if (_env == null) return;
@@ -294,6 +320,10 @@ public sealed class MainForm : Form
         var exited = new TaskCompletionSource();
         _env.BrowserProcessExited += (_, _) => exited.TrySetResult();
         _settings?.Close();
+        // Let go of first, so closing it here does not count as having read it.
+        var whatsNew = _whatsNew;
+        _whatsNew = null;
+        whatsNew?.Close();
         _web.Dispose();
         await Task.WhenAny(exited.Task, Task.Delay(5000));
         _flushed = true;

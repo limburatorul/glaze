@@ -6,3 +6,5 @@ app/obj/
 dist/
 release/
 *.lnk
+test/ProfileMove/bin/
+test/ProfileMove/obj/

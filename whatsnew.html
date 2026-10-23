@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>What's new in Glaze</title>
+<style>
+  :root { --accent: #8b5cf6; --text: #f2f2f5; --muted: rgba(242, 242, 245, 0.6); --line: rgba(255, 255, 255, 0.08); color-scheme: dark; }
+  html, body { margin: 0; height: 100%; background: transparent; color: var(--text); font: 14px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; padding: 16px 20px; box-sizing: border-box; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
+  .body { display: flex; gap: 16px; flex: 1; min-height: 0; }
+  nav { width: 170px; flex: none; overflow-y: auto; padding-right: 4px; }
+  .month { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 12px 8px 4px; }
+  nav > .month:first-child { margin-top: 0; }
+  nav button {
+    display: flex; justify-content: space-between; align-items: baseline; width: 100%; padding: 6px 8px;
+    border: 0; border-left: 3px solid transparent; border-radius: 6px; background: none; color: var(--text);
+    font: inherit; font-size: 13px; text-align: left; cursor: pointer;
+  }
+  nav button:hover { background: rgba(255, 255, 255, 0.06); }
+  nav button[aria-current] { background: rgba(255, 255, 255, 0.1); border-left-color: var(--accent); font-weight: 600; }
+  nav button span { font-size: 11px; font-weight: 400; color: var(--muted); }
+  main { flex: 1; min-width: 0; overflow-y: auto; padding-right: 8px; }
+  /* 960 x 170, like every studio app's What's new; narrower windows shrink it and keep the ratio. */
+  .banner { position: relative; width: 100%; max-width: 960px; aspect-ratio: 960 / 170; margin-bottom: 18px; border-radius: 12px; overflow: hidden; }
+  .banner svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .banner::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(0,0,0,.7) 0, rgba(0,0,0,.45) 260px, transparent 420px); }
+  .banner > div { position: relative; z-index: 2; padding: 28px 28px 0; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
+  .kicker { font-size: 18px; font-weight: 600; opacity: .85; }
+  .version { font-size: 44px; font-weight: 700; line-height: 1.05; }
+  .headline { margin-top: 8px; font-size: 15px; font-weight: 500; opacity: .9; max-width: 55%; }
+  section { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+  section:last-child { border-bottom: 0; }
+  h2 { font-size: 14px; font-weight: 600; color: var(--accent); margin: 0 0 6px; }
+  h2 span { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted); }
+  ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: rgba(242, 242, 245, 0.85); }
+  li + li { margin-top: 4px; }
+  footer { display: flex; justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--line); margin-top: 8px; }
+  footer button {
+    font: inherit; color: #fff; background: var(--accent); border: 0; border-radius: 8px; padding: 7px 18px; cursor: pointer;
+  }
+  footer button:hover { filter: brightness(1.1); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+</style>
+</head>
+<body>
+  <h1 id="title">What's new</h1>
+  <div class="body">
+    <nav aria-label="Releases" hidden></nav>
+    <main></main>
+  </div>
+  <footer><button type="button" id="close">Close</button></footer>
+<script>
+  // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
+  // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
+  const CHANGELOG = [
+    { version: '2.2.0', date: '2026-10-23', title: 'One home for Glaze',
+      changes: [
+        'Glaze now installs for everyone on this PC, in Program Files\\ProtagonistLabs\\Glaze. Installing and updating ask Windows for permission; say no to an update and Glaze carries on with the version you have.',
+        'Your settings, your background, your sign-in and SponsorBlock move to one place, AppData\\Roaming\\ProtagonistLabs\\Glaze, next to our other apps. It happens by itself, in an instant: you stay signed in.',
+        'Installing over the old copy removes it cleanly, shortcuts included.',
+        'What’s new lives here now: releases by month on the left, each under its own banner. It opens once after an update, and Settings has it any time.'
+      ] },
+    { version: '2.1.1', date: '2026-10-16',
+      changes: [
+        'Glaze looks for a new version every hour while it is open, instead of every ten minutes.',
+        'Check for updates, in Settings. When Glaze can’t reach the server it says so, instead of telling you that you are up to date.',
+        'Only Later skips a version: a download that failed is offered again at the next check.'
+      ] },
+    { version: '2.1.0', date: '2026-10-15', title: 'One window, opened from anywhere',
+      changes: [
+        'Start Glaze with a YouTube address and it opens that page. A Glaze that is already open goes there instead of opening a second window.',
+        'Reel’s Trailers on YouTube opens in Glaze when you have both.',
+        'Works with, in Settings: the Protagonist Labs apps that add something to Glaze.'
+      ] },
+    { version: '2.0.5', date: '2026-09-29',
+      changes: ['A background image you pick shows up, even a large photo straight off a camera; it is kept at your screen’s size.'] },
+    { version: '2.0.4', date: '2026-09-29',
+      changes: ['Background settings: choose your own image, darken it, blur it.'] },
+    { version: '2.0.3', date: '2026-09-29',
+      changes: ['You stay signed in when Windows shuts down with Glaze still open.'] },
+    { version: '2.0.2', date: '2026-09-28',
+      changes: ['Google’s sign-in pages get a title bar you can move and close.', 'No stray sideways scrollbar after the window was maximised and restored.'] },
+    { version: '2.0.1', date: '2026-09-28',
+      changes: ['The update dialog shows plain notes, and the downloaded installer is cleaned up after an update.'] },
+    { version: '2.0.0', date: '2026-09-28', title: 'Sign in with Google',
+      changes: [
+        'Glaze runs on the Edge engine built into Windows, so signing in with your Google account works.',
+        'Same look, same settings, SponsorBlock built in, and Glaze updates itself.'
+      ] }
+  ];
+
+  const params = new URLSearchParams(location.search);
+  const current = params.get('current');
+  const since = params.get('since'); // "": first start, only this version; a version: everything after it
+  const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
+  const entries = since === null ? CHANGELOG
+    : CHANGELOG.filter(e => since === '' ? e.version === current : cmp(e.version, since) > 0 && cmp(e.version, current) <= 0);
+  if (since !== null) document.getElementById('title').textContent = `What's new in Glaze ${current}`;
+
+  const fmt = (iso, o) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', o);
+  // One release per x.y, its patches under it (PowerToys' What's new, as in Shelf and Reel).
+  const releases = [];
+  for (const e of entries) {
+    const minor = e.version.split('.').slice(0, 2).join('.');
+    const last = releases[releases.length - 1];
+    if (last && last.minor === minor) last.entries.push(e); else releases.push({ minor, entries: [e] });
+    if (e.title) releases[releases.length - 1].title = e.title;
+  }
+
+  // The banner's colours and details come from a generator seeded with the release, so it looks
+  // the same every time. Three pictures of Glaze taking turns: panes of glass, a play button with
+  // sound waves, and the video grid.
+  function seeded(key) {
+    let h = 2166136261;
+    for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return () => { h = Math.imul(h ^ (h >>> 15), h | 1); h ^= h + Math.imul(h ^ (h >>> 7), h | 61); return ((h ^ (h >>> 14)) >>> 0) / 4294967296; };
+  }
+  function banner(minor) {
+    const r = seeded(minor);
+    const [major, min] = minor.split('.').map(Number);
+    const n = major * 100 + min;
+    const hue = 250 + Math.round(n * 37) % 80; // the violets and blues of Glaze's glass
+    const c = (dh, l, a = 1) => `hsla(${(hue + dh + 360) % 360}, ${60 + Math.round(r() * 20)}%, ${l}%, ${a})`;
+    let art = '';
+    if (n % 3 === 0) {
+      for (let i = 0; i < 5; i++) {
+        const x = 520 + i * 70 + r() * 20, y = 10 + r() * 40, w = 150 + r() * 60, h = 110 + r() * 40;
+        art += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${c(i * 12, 70, 0.12 + i * 0.05)}" stroke="${c(i * 12, 85, 0.35)}"/>`;
+      }
+    } else if (n % 3 === 1) {
+      const cx = 700 + r() * 60;
+      for (let i = 4; i > 0; i--) art += `<circle cx="${cx}" cy="85" r="${30 + i * 26}" fill="none" stroke="${c(i * 15, 70, 0.12 + 0.08 * (4 - i))}" stroke-width="6"/>`;
+      art += `<circle cx="${cx}" cy="85" r="38" fill="${c(30, 62)}"/><path d="M${cx - 12},${67} L${cx + 20},85 L${cx - 12},${103} Z" fill="#fff"/>`;
+    } else {
+      for (let y = 0; y < 3; y++) for (let x = 0; x < 5; x++)
+        art += `<rect x="${500 + x * 86}" y="${8 + y * 56}" width="76" height="46" rx="8" fill="${r() < 0.2 ? c(40, 65) : c(r() * 40, 30 + r() * 25, 0.8)}"/>`;
+    }
+    return `<svg viewBox="0 0 960 170" aria-hidden="true"><defs><linearGradient id="g${n}" x1="0" y1="0" x2="1" y2="${(0.3 + r() * 0.7).toFixed(2)}">
+      <stop offset="0" stop-color="${c(0, 12)}"/><stop offset="1" stop-color="${c(40, 32)}"/></linearGradient></defs>
+      <rect width="960" height="170" fill="url(#g${n})"/>${art}</svg>`;
+  }
+
+  const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const nav = document.querySelector('nav'), main = document.querySelector('main');
+  function show(i) {
+    const rel = releases[i];
+    main.innerHTML = `<div class="banner">${banner(rel.minor)}<div><div class="kicker">What’s new in</div><div class="version">${rel.minor}</div>`
+      + (rel.title ? `<div class="headline">${esc(rel.title)}</div>` : '') + '</div></div>'
+      + rel.entries.map(e => `<section><h2>v${e.version}<span>${fmt(e.date, { month: 'long', day: 'numeric', year: 'numeric' })}</span></h2><ul>`
+        + e.changes.map(ch => `<li>${esc(ch)}</li>`).join('') + '</ul></section>').join('');
+    main.scrollTop = 0;
+    nav.querySelectorAll('button').forEach((b, j) => b.toggleAttribute('aria-current', j === i));
+  }
+  if (releases.length > 1) {
+    nav.hidden = false;
+    releases.forEach((rel, i) => {
+      const month = fmt(rel.entries[0].date, { month: 'long', year: 'numeric' });
+      if (i === 0 || fmt(releases[i - 1].entries[0].date, { month: 'long', year: 'numeric' }) !== month) {
+        const m = document.createElement('div'); m.className = 'month'; m.textContent = month; nav.append(m);
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `${rel.minor}<span>${rel.entries.length > 1 ? `${rel.entries.length} updates` : fmt(rel.entries[0].date, { month: 'short', day: 'numeric' })}</span>`;
+      b.addEventListener('click', () => show(i));
+      nav.append(b);
+    });
+  }
+  if (releases.length > 0) show(0);
+  // Glaze tells this page nothing back; it only hears that the window should close.
+  document.getElementById('close').addEventListener('click', () => window.chrome.webview.postMessage({ type: 'close' }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') window.chrome.webview.postMessage({ type: 'close' }); });
+</script>
+</body>
+</html>

@@ -31,6 +31,8 @@ internal static class Ecosystem
                 ["name"] = "Glaze",
                 ["version"] = Updater.Current.ToString(),
                 ["exe"] = Environment.ProcessPath,
+                // The data folder, for Backup Labs' "Back up our apps' data".
+                ["data"] = Data.Dir,
                 ["edition"] = "free",
                 ["paid"] = false,
                 ["page"] = $"{Site}/glaze/",

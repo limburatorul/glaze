@@ -40,10 +40,12 @@ Glaze comes with a wallpaper. Put a `background.jpg`, `.png` or `.webp` next to 
 
 From the [latest release](https://github.com/limburatorul/glaze/releases/latest), Windows 11, x64 (the settings window uses Windows 11's acrylic):
 
-- `Glaze-Setup-<version>.exe` installs for your user only, with no admin prompt, and adds Glaze to the Start menu. Installed over Glaze 1.x, it removes the old version first; your settings stay, but you sign in again once.
+- `Glaze-Setup-<version>.exe` installs Glaze for everyone on the PC and adds it to the Start menu. Installed over an older Glaze installed for your user only, it moves your data and removes that copy. Installed over Glaze 1.x, it removes the old version first; your settings stay, but you sign in again once.
 - `Glaze-<version>-portable.exe` runs without installing anything.
 
-Both update themselves. Settings are kept in `%APPDATA%\Glaze`; the sign-in and the page files in `%LOCALAPPDATA%\Glaze`.
+Both update themselves. The installer puts Glaze in `C:\Program Files\ProtagonistLabs\Glaze` (Windows asks for permission to install and to update). Everything Glaze keeps is in `%APPDATA%\ProtagonistLabs\Glaze`: the settings and background there, the sign-in and the page files in its `Browser` folder. Before 2.2 they were in `%APPDATA%\Glaze` and `%LOCALAPPDATA%\Glaze`; 2.2 moves them on its own.
+
+Tests: `test\installer-move.ps1` (the installer's data move) and `dotnet run --project test\ProfileMove` (the move at start, a WebView2 profile keeping its cookies and SponsorBlock, What's new).
 
 Glaze needs the Microsoft Edge WebView2 Runtime, which Windows 11 already has; if it is missing, Glaze says so and links to it.
 

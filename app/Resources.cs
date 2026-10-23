@@ -5,15 +5,12 @@ namespace Glaze;
 /// <summary>
 /// The page files and the bundled extensions live inside the exe (see Glaze.csproj), so the portable
 /// build is one file. WebView2 needs real folders for an extension and for the settings page, so they
-/// are unpacked once per version. The folder itself never moves: WebView2 remembers an extension by the
-/// folder it was added from, and reloads it from there on every start.
+/// are unpacked once per version. WebView2 remembers an extension by the folder it was added from and reloads
+/// it from there on every start, so when the folder moved (2.2) MainForm.LoadExtensions adds it again.
 /// </summary>
 public static class Resources
 {
-    public static readonly string DataDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Glaze");
-
-    private static readonly string Dir = Path.Combine(DataDir, "app");
+    private static string Dir => Path.Combine(Data.Browser, "app");
     public static string Web => Path.Combine(Dir, "web");
     public static string Extensions => Path.Combine(Dir, "ext");
 

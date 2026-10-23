@@ -6,12 +6,11 @@ namespace Glaze;
 /// <summary>
 /// The switches and sliders in the settings window. Defaults double as the schema: YouTube's page can
 /// post messages to the app too, so every write is checked against them. Kept in the same file the
-/// Electron build used, so settings survive the move.
+/// Electron build used (moved with the rest of the data in 2.2, Data.cs), so settings survive the move.
 /// </summary>
 public static class Settings
 {
-    private static readonly string File = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Glaze", "settings.json");
+    private static string File => Path.Combine(Data.Dir, "settings.json");
 
     private static readonly Dictionary<string, JsonValue> Defaults = new()
     {

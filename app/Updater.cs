@@ -19,6 +19,10 @@ namespace Glaze;
 //     and starts Glaze again.
 // Two kinds of copy, two assets: the installed one runs the new installer silently; the portable one
 // (no uninstaller next to it) swaps its own exe for the new portable exe.
+// Since 2.2 the installer is per machine. Inno's setup.exe itself runs as the user and asks Windows for
+// admin (the UAC prompt) on its own, so the script starts it as before. Accepted, the installer starts
+// the new Glaze when it is done ([Run] in installer\Glaze.iss); declined, it exits with an error and the
+// script starts this Glaze again with --update-declined, which says "Update not installed".
 public static class Updater
 {
     public const string Repo = "limburatorul/glaze";
@@ -137,6 +141,9 @@ public static class Updater
         return path;
     }
 
+    /// <summary>On the command line of the Glaze the script starts again after the installer did not run.</summary>
+    public const string Declined = "--update-declined";
+
     /// <summary>Hands off to a detached script; the caller then quits so the new version can take our place.</summary>
     public static void InstallAndRestart(string download)
     {
@@ -150,7 +157,11 @@ public static class Updater
               """
             : $"""
               "{download}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+              set result=%errorlevel%
               del "{download}"
+              if not "%result%"=="0" start "" "{exe}" {Declined}
+              del "%~f0"
+              exit /b
               """;
         var script = Path.Combine(Path.GetTempPath(), $"glaze-update-{pid}.cmd");
         File.WriteAllText(script, $"""
