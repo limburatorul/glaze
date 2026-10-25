@@ -110,12 +110,12 @@ internal static class Test
         whatsNew.Show(form);
         var web = whatsNew.Controls.OfType<Microsoft.Web.WebView2.WinForms.WebView2>().Single();
         string state = "";
-        for (var i = 0; i < 40 && !state.Contains("2.2"); i++)
+        for (var i = 0; i < 40 && !state.Contains("1920"); i++)
         {
             await Task.Delay(250);
-            if (web.CoreWebView2 != null) state = await web.CoreWebView2.ExecuteScriptAsync("document.getElementById('title').textContent + ' | ' + document.querySelectorAll('nav button').length + ' | ' + document.querySelector('.headline')?.textContent");
+            if (web.CoreWebView2 != null) state = await web.CoreWebView2.ExecuteScriptAsync("document.getElementById('title').textContent + ' | ' + document.querySelectorAll('nav button').length + ' | ' + document.querySelector('.banner img')?.getAttribute('src') + ' ' + document.querySelector('.banner img')?.naturalWidth");
         }
-        Check(state == "\"What's new in Glaze 2.2.0 | 2 | One home for Glaze\"", $"What's new after an update from 2.0.5: {state}");
+        Check(state == "\"What's new in Glaze 2.2.1 | 2 | whats-new/2.2.jpg 1920\"", $"What's new after an update from 2.0.5, under 2.2's own picture: {state}");
         await using (var png = File.Create(Path.Combine(Path.GetTempPath(), "glaze-whatsnew-test.png")))
             await web.CoreWebView2!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
         await web.CoreWebView2!.ExecuteScriptAsync("document.getElementById('close').click()");

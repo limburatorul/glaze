@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
 <title>What's new in Glaze</title>
 <style>
   :root { --accent: #8b5cf6; --text: #f2f2f5; --muted: rgba(242, 242, 245, 0.6); --line: rgba(255, 255, 255, 0.08); color-scheme: dark; }
@@ -24,12 +24,7 @@
   main { flex: 1; min-width: 0; overflow-y: auto; padding-right: 8px; }
   /* 960 x 170, like every studio app's What's new; narrower windows shrink it and keep the ratio. */
   .banner { position: relative; width: 100%; max-width: 960px; aspect-ratio: 960 / 170; margin-bottom: 18px; border-radius: 12px; overflow: hidden; }
-  .banner svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .banner::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgba(0,0,0,.7) 0, rgba(0,0,0,.45) 260px, transparent 420px); }
-  .banner > div { position: relative; z-index: 2; padding: 28px 28px 0; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
-  .kicker { font-size: 18px; font-weight: 600; opacity: .85; }
-  .version { font-size: 44px; font-weight: 700; line-height: 1.05; }
-  .headline { margin-top: 8px; font-size: 15px; font-weight: 500; opacity: .9; max-width: 55%; }
+  .banner img { display: block; width: 100%; height: 100%; }
   section { margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
   section:last-child { border-bottom: 0; }
   h2 { font-size: 14px; font-weight: 600; color: var(--accent); margin: 0 0 6px; }
@@ -55,6 +50,11 @@
   // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
   // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
   const CHANGELOG = [
+    { version: '2.2.1', date: '2026-10-25',
+      changes: [
+        'A new icon, brighter and easier to spot in the taskbar. It is on the window, the installer and the Start menu.',
+        'What’s new now shows a picture for each release.'
+      ] },
     { version: '2.2.0', date: '2026-10-23', title: 'One home for Glaze',
       changes: [
         'Glaze now installs for everyone on this PC, in Program Files\\ProtagonistLabs\\Glaze. Installing and updating ask Windows for permission; say no to an update and Glaze carries on with the version you have.',
@@ -109,45 +109,16 @@
     if (e.title) releases[releases.length - 1].title = e.title;
   }
 
-  // The banner's colours and details come from a generator seeded with the release, so it looks
-  // the same every time. Three pictures of Glaze taking turns: panes of glass, a play button with
-  // sound waves, and the video grid.
-  function seeded(key) {
-    let h = 2166136261;
-    for (const c of key) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
-    return () => { h = Math.imul(h ^ (h >>> 15), h | 1); h ^= h + Math.imul(h ^ (h >>> 7), h | 61); return ((h ^ (h >>> 14)) >>> 0) / 4294967296; };
-  }
-  function banner(minor) {
-    const r = seeded(minor);
-    const [major, min] = minor.split('.').map(Number);
-    const n = major * 100 + min;
-    const hue = 250 + Math.round(n * 37) % 80; // the violets and blues of Glaze's glass
-    const c = (dh, l, a = 1) => `hsla(${(hue + dh + 360) % 360}, ${60 + Math.round(r() * 20)}%, ${l}%, ${a})`;
-    let art = '';
-    if (n % 3 === 0) {
-      for (let i = 0; i < 5; i++) {
-        const x = 520 + i * 70 + r() * 20, y = 10 + r() * 40, w = 150 + r() * 60, h = 110 + r() * 40;
-        art += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${c(i * 12, 70, 0.12 + i * 0.05)}" stroke="${c(i * 12, 85, 0.35)}"/>`;
-      }
-    } else if (n % 3 === 1) {
-      const cx = 700 + r() * 60;
-      for (let i = 4; i > 0; i--) art += `<circle cx="${cx}" cy="85" r="${30 + i * 26}" fill="none" stroke="${c(i * 15, 70, 0.12 + 0.08 * (4 - i))}" stroke-width="6"/>`;
-      art += `<circle cx="${cx}" cy="85" r="38" fill="${c(30, 62)}"/><path d="M${cx - 12},${67} L${cx + 20},85 L${cx - 12},${103} Z" fill="#fff"/>`;
-    } else {
-      for (let y = 0; y < 3; y++) for (let x = 0; x < 5; x++)
-        art += `<rect x="${500 + x * 86}" y="${8 + y * 56}" width="76" height="46" rx="8" fill="${r() < 0.2 ? c(40, 65) : c(r() * 40, 30 + r() * 25, 0.8)}"/>`;
-    }
-    return `<svg viewBox="0 0 960 170" aria-hidden="true"><defs><linearGradient id="g${n}" x1="0" y1="0" x2="1" y2="${(0.3 + r() * 0.7).toFixed(2)}">
-      <stop offset="0" stop-color="${c(0, 12)}"/><stop offset="1" stop-color="${c(40, 32)}"/></linearGradient></defs>
-      <rect width="960" height="170" fill="url(#g${n})"/>${art}</svg>`;
-  }
+  // The banner: a picture from the studio's banner template (Marketing\banners), 1920 x 340, built into the exe
+  // under whats-new/. A release in OWN has its own; the others take the one of the month they shipped in (m10 for October).
+  const OWN = ['2.2'];
+  const banner = rel => `whats-new/${OWN.includes(rel.minor) ? rel.minor : 'm' + rel.entries[0].date.slice(5, 7)}.jpg`;
 
   const esc = s => s.replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
   const nav = document.querySelector('nav'), main = document.querySelector('main');
   function show(i) {
     const rel = releases[i];
-    main.innerHTML = `<div class="banner">${banner(rel.minor)}<div><div class="kicker">What’s new in</div><div class="version">${rel.minor}</div>`
-      + (rel.title ? `<div class="headline">${esc(rel.title)}</div>` : '') + '</div></div>'
+    main.innerHTML = `<div class="banner"><img src="${banner(rel)}" alt="What’s new in ${rel.minor}${rel.title ? ': ' + esc(rel.title) : ''}"></div>`
       + rel.entries.map(e => `<section><h2>v${e.version}<span>${fmt(e.date, { month: 'long', day: 'numeric', year: 'numeric' })}</span></h2><ul>`
         + e.changes.map(ch => `<li>${esc(ch)}</li>`).join('') + '</ul></section>').join('');
     main.scrollTop = 0;
