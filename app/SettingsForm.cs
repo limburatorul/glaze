@@ -97,7 +97,6 @@ public sealed class SettingsForm : Form
         else if (type == "pickBackground") PickBackground();
         else if (type == "checkUpdates") _ = CheckUpdates();
         else if (type == "whatsNew") _main.ShowWhatsNew();
-        else if (type == "pizza") Process.Start(new ProcessStartInfo("https://buymeacoffee.com/protagonistlabs") { UseShellExecute = true });
         else if (type == "resetBackground")
         {
             RemovePickedBackground();

@@ -45,7 +45,8 @@ public sealed class MainForm : Form
         // The WinForms control turns WebView2's accelerator keys into KeyDown; Handled keeps them from the page.
         _web.KeyDown += OnKey;
         Load += async (_, _) => await Start();
-        Resize += (_, _) => Run($"window.__glazeFrame && window.__glazeFrame.maximized({Js(WindowState == FormWindowState.Maximized)})");
+        Resize += (_, _) => Run($"window.__glazeFrame && window.__glazeFrame.maximized({Js(WindowState == FormWindowState.Maximized)}); " +
+            $"window.__glaze && window.__glaze.shown({Js(WindowState != FormWindowState.Minimized)})");
     }
 
     private async Task Start()
@@ -213,6 +214,10 @@ public sealed class MainForm : Form
             // Only youtube.com has the settings button.
             case "openSettings" when OnYouTube(e.Source):
                 ShowSettings();
+                break;
+            // Buy me a pizza, beside the settings button: the page in the user's browser.
+            case "pizza" when OnYouTube(e.Source):
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://buymeacoffee.com/protagonistlabs") { UseShellExecute = true });
                 break;
             // The window's own buttons are on every page (frame.js), Google's sign-in included. The most any
             // page can do with these is minimise, maximise or close the window.

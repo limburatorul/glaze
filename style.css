@@ -148,7 +148,7 @@ ytd-rich-grid-renderer #contents > :not(ytd-rich-item-renderer) { grid-column: 1
 
 /* ---------- Bara de sus = bara de titlu a ferestrei ---------- */
 #masthead-container { -webkit-app-region: drag; app-region: drag; }
-#masthead-container :is(button, a, input, form, ytd-searchbox, yt-searchbox, ytd-topbar-menu-button-renderer, #yp-settings) {
+#masthead-container :is(button, a, input, form, ytd-searchbox, yt-searchbox, ytd-topbar-menu-button-renderer, #yp-settings, #yp-pizza) {
   -webkit-app-region: no-drag; app-region: no-drag;
 }
 /* loc pentru butoanele Windows (minimizare / maximizare / închidere), puse de frame.js peste capătul barei */
@@ -160,3 +160,11 @@ ytd-masthead #end { padding-right: 138px; }
 #yp-settings:hover { background: rgba(255, 255, 255, 0.1); }
 #yp-settings:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #yp-settings svg { width: 24px; height: 24px; fill: currentColor; }
+/* Buy me a pizza: roșu, la fel în toate aplicațiile studioului; page.js îl face să pulseze */
+#yp-pizza {
+  height: 36px; margin-left: 8px; border: 0; border-radius: 8px; padding: 0 14px; white-space: nowrap;
+  background: #D63A3A; color: #fff; font: 600 14px "Roboto", "Segoe UI", sans-serif; cursor: pointer;
+}
+#yp-pizza:hover { background: #E54848; }
+#yp-pizza:active { background: #BF3030; }
+#yp-pizza:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
