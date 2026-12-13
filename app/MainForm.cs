@@ -13,12 +13,28 @@ public sealed class MainForm : Form
     // "Info sub player" off → the player fills everything under the top bar.
     // YouTube sizes this chain of containers from JS, so every level is forced to 100%.
     private const string FullPlayerCss = """
-        ytd-watch-flexy #columns { display: none !important; }
         ytd-watch-flexy #full-bleed-container { height: calc(100vh - 56px) !important; max-height: none !important; }
         ytd-watch-flexy #player-container-outer, ytd-watch-flexy #player-container-inner,
         ytd-watch-flexy #player-container, ytd-watch-flexy #player, ytd-watch-flexy #movie_player,
         ytd-watch-flexy .html5-video-container { height: 100% !important; max-height: none !important; padding-top: 0 !important; }
         ytd-watch-flexy video { width: 100% !important; height: 100% !important; left: 0 !important; top: 0 !important; object-fit: contain !important; }
+        """;
+
+    // Suggestions on → they leave the right-hand column for a grid under the title block (or right under the
+    // player without it), sized like the home grid (--yp-card), before the comments. The containers around
+    // them step aside (display: contents) so the suggestions can sit between the title and the comments.
+    private const string RelatedGridCss = """
+        ytd-watch-flexy #columns { flex-direction: column !important; }
+        ytd-watch-flexy #primary, ytd-watch-flexy #primary-inner, ytd-watch-flexy #below { display: contents !important; }
+        ytd-watch-flexy #below > :has(ytd-comments) { order: 2; }
+        ytd-watch-flexy #secondary { order: 1; width: auto !important; min-width: 0 !important; max-width: none !important; padding: 0 !important; }
+        #related ytd-item-section-renderer #contents {
+          display: grid !important; gap: 0 16px;
+          grid-template-columns: repeat(auto-fill, minmax(min(var(--yp-card, 300px), 100%), 1fr));
+        }
+        #related ytd-item-section-renderer #contents > :not(yt-lockup-view-model) { grid-column: 1 / -1; }
+        #related yt-lockup-view-model .ytLockupViewModelHost { flex-direction: column !important; margin-bottom: 16px; }
+        #related yt-lockup-view-model .ytLockupViewModelContentImage { width: 100% !important; max-width: none !important; margin: 0 0 12px !important; }
         """;
 
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(0x0e, 0x0e, 0x12) };
@@ -149,9 +165,14 @@ public sealed class MainForm : Form
 
     private static string OptionsCss() => string.Join("\n", new[]
     {
-        Settings.Bool("related") ? null : "#related { display: none !important; }",
+        Settings.Bool("related") ? RelatedGridCss : "#related { display: none !important; }",
         Settings.Bool("comments") ? null : "ytd-comments#comments { display: none !important; }",
         Settings.Bool("info") ? null : FullPlayerCss,
+        // Without the title block: the columns under the player go too, unless suggestions or comments are
+        // still wanted there (scroll down to them) - then only the title block goes.
+        Settings.Bool("info") ? null : Settings.Bool("related") || Settings.Bool("comments")
+            ? "ytd-watch-flexy ytd-watch-metadata { display: none !important; }"
+            : "ytd-watch-flexy #columns { display: none !important; }",
         Settings.Bool("ambient") ? "#yp-ambient { display: block !important; }" : null,
         FormattableString.Invariant($"html {{ --glass-blur-scale: {Settings.Number("blur")}; --yp-card: {Settings.Number("card")}px; --bg-dim: {Settings.Number("bgDim")}; --bg-blur: {Settings.Number("bgBlur")}; }}"),
     }.Where(s => s != null));

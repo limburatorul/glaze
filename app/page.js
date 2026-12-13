@@ -51,8 +51,27 @@
     b.onclick = () => post({ type: 'openSettings' });
     end.append(pizza, b);
   };
-  addGear();
-  setInterval(addGear, 1000);
+  // History, Playlists and Watch later in the narrow side menu under You, instead of behind its flyout.
+  // Plain links (a full page load), kept after YouTube's own entries and re-added if it re-renders them.
+  const mini = [
+    ['/feed/history', 'History', 'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z'],
+    ['/feed/playlists', 'Playlists', 'M3 10h11v2H3zm0-4h11v2H3zm0 8h7v2H3zm13-1v8l6-4z'],
+    ['/playlist?list=WL', 'Watch later', 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z'],
+  ].map(([href, name, d]) => {
+    const a = document.createElement('a');
+    a.className = 'yp-mini'; a.href = href; a.title = name;
+    const t = document.createElement('span');
+    t.textContent = name;
+    a.append(svg(d), t);
+    return a;
+  });
+  const addMini = () => {
+    const items = document.querySelector('ytd-mini-guide-renderer #items');
+    if (items && mini[0].previousElementSibling !== items) items.after(...mini);
+  };
+  const addAll = () => { addGear(); addMini(); };
+  addAll();
+  setInterval(addAll, 1000);
 
   // The pizza pulses twice 3 s after the page opens, then every 10 s, so it gets seen. Not while the window
   // is minimised (the app says so through __glaze.shown), under the pointer, or with Windows' animation
