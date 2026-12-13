@@ -141,6 +141,43 @@
     document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture();
   }, true);
 
+  // What plays next, for a taskbar that shows it (Taskbar Labs' player): the open playlist's next
+  // videos, or YouTube's own "Up next" list, five at most. Read by place and by link, not by label, so
+  // it works in every language; sent only when it changes. `current` is the title Windows' media
+  // controls show (the page's media session), so the taskbar knows the list is for what it shows.
+  const text = (el, sel) => (el.querySelector(sel)?.textContent || '').trim().replace(/\s+/g, ' ');
+  const video = el => {
+    const a = el.querySelector('a[href*="/watch?v="]');
+    const title = text(el, '#video-title, h3') || a?.title || '';
+    if (!a || !title) return null;
+    return {
+      title,
+      channel: text(el, '#byline, #channel-name #text, .yt-content-metadata-view-model__metadata-text, .yt-content-metadata-view-model-wiz__metadata-text'),
+      time: text(el, 'ytd-thumbnail-overlay-time-status-renderer #text, .yt-badge-shape__text, .badge-shape-wiz__text'),
+      url: new URL(a.getAttribute('href'), location.origin).href,
+    };
+  };
+  const upNext = () => {
+    if (location.pathname !== '/watch') return [];
+    const panel = [...document.querySelectorAll('ytd-playlist-panel-renderer')].find(p => p.offsetParent);
+    let list = [];
+    if (panel) {
+      const items = [...panel.querySelectorAll('ytd-playlist-panel-video-renderer')];
+      const at = items.findIndex(i => i.hasAttribute('selected'));
+      list = items.slice(at + 1);
+    }
+    if (!list.length) list = [...document.querySelectorAll('#related yt-lockup-view-model, #related ytd-compact-video-renderer')];
+    return list.map(video).filter(Boolean).slice(0, 5);
+  };
+  let sentNext = '';
+  setInterval(() => {
+    const now = { current: navigator.mediaSession?.metadata?.title || '', items: upNext() };
+    const json = JSON.stringify(now);
+    if (json === sentNext) return;
+    sentNext = json;
+    post({ type: 'upNext', ...now });
+  }, 2000);
+
   window.__glaze = {
     css(baseCss, optionsCss) {
       if (baseCss !== null) base.textContent = baseCss;

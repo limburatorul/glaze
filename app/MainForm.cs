@@ -240,6 +240,10 @@ public sealed class MainForm : Form
             case "pizza" when OnYouTube(e.Source):
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://buymeacoffee.com/protagonistlabs") { UseShellExecute = true });
                 break;
+            // What plays next (page.js), for a taskbar's player to show.
+            case "upNext" when OnYouTube(e.Source):
+                WriteUpNext(msg!);
+                break;
             // The window's own buttons are on every page (frame.js), Google's sign-in included. The most any
             // page can do with these is minimise, maximise or close the window.
             case "window":
@@ -250,6 +254,38 @@ public sealed class MainForm : Form
                     case "close": Close(); break;
                 }
                 break;
+        }
+    }
+
+    /// <summary>Where the next videos are kept for a taskbar (Taskbar Labs) to read: what plays now and the
+    /// next five. The taskbar plays one by starting Glaze with its address (the hand-off in Program).
+    /// Gone while Glaze is closed.</summary>
+    private static string UpNextFile => Path.Combine(Data.Dir, "upnext.json");
+
+    /// <summary>Writes what page.js sent, checked: it is a page's word, so only short strings and
+    /// youtube.com addresses go into the file.</summary>
+    private static void WriteUpNext(JsonNode msg)
+    {
+        static string Short(JsonNode? node) =>
+            node?.GetValueKind() == JsonValueKind.String ? ((string?)node ?? "")[..Math.Min(((string?)node ?? "").Length, 300)] : "";
+        var items = new JsonArray();
+        if (msg["items"] is JsonArray sent)
+            foreach (var item in sent.Take(5))
+            {
+                var url = Short(item?["url"]);
+                if (item is not JsonObject || !OnYouTube(url)) continue;
+                items.Add(new JsonObject { ["title"] = Short(item["title"]), ["channel"] = Short(item["channel"]), ["time"] = Short(item["time"]), ["url"] = url });
+            }
+        var file = new JsonObject { ["current"] = Short(msg["current"]), ["items"] = items };
+        try
+        {
+            var temp = UpNextFile + ".tmp";
+            File.WriteAllText(temp, file.ToJsonString());
+            File.Move(temp, UpNextFile, true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[upnext] not written: {ex.Message}");
         }
     }
 
@@ -352,6 +388,7 @@ public sealed class MainForm : Form
         whatsNew?.Close();
         _web.Dispose();
         await Task.WhenAny(exited.Task, Task.Delay(5000));
+        try { File.Delete(UpNextFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         _flushed = true;
         Close();
     }
