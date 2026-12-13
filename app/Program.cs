@@ -7,6 +7,9 @@ internal static class Program
 {
     // One Glaze per Windows session: a second start (Reel's "Trailers on YouTube", a shortcut) hands its
     // address to the open window over this pipe and quits.
+    /// <summary>Asks the open Glaze to save the video playing to Watch later.</summary>
+    private const string WatchLater = "--watch-later";
+
     private static readonly string Name = $"ProtagonistLabs.Glaze.{Process.GetCurrentProcess().SessionId}";
 
     [STAThread]
@@ -17,7 +20,8 @@ internal static class Program
         using var mutex = new Mutex(true, $@"Local\{Name}", out var first);
         if (!first)
         {
-            HandOff(url);
+            // Dock Labs' player: Watch later for what the open Glaze plays.
+            HandOff(args.Contains(WatchLater) ? WatchLater : url);
             return;
         }
         ApplicationConfiguration.Initialize();
@@ -66,7 +70,8 @@ internal static class Program
                 using var reader = new StreamReader(pipe);
                 var line = await reader.ReadLineAsync() ?? "";
                 // Checked again here: the pipe is this user's alone, but what comes through it is still input.
-                form.Open(MainForm.OnYouTube(line) ? line : null);
+                if (line == WatchLater) form.WatchLater();
+                else form.Open(MainForm.OnYouTube(line) ? line : null);
             }
             catch (IOException ex)
             {

@@ -189,6 +189,9 @@ public sealed class MainForm : Form
         _web.CoreWebView2?.Navigate(url);
     }
 
+    /// <summary>Saves the video playing to Watch later (page.js), as Dock Labs' player asks.</summary>
+    public void WatchLater() => Run("window.__glaze && window.__glaze.watchLater()");
+
     public static bool OnYouTube(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && u.Host == "www.youtube.com";
 
@@ -257,7 +260,7 @@ public sealed class MainForm : Form
         }
     }
 
-    /// <summary>Where the next videos are kept for a taskbar (Taskbar Labs) to read: what plays now and the
+    /// <summary>Where the next videos are kept for a taskbar (Dock Labs) to read: what plays now and the
     /// next five. The taskbar plays one by starting Glaze with its address (the hand-off in Program).
     /// Gone while Glaze is closed.</summary>
     private static string UpNextFile => Path.Combine(Data.Dir, "upnext.json");

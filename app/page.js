@@ -141,7 +141,7 @@
     document.pictureInPictureElement ? document.exitPictureInPicture() : v.requestPictureInPicture();
   }, true);
 
-  // What plays next, for a taskbar that shows it (Taskbar Labs' player): the open playlist's next
+  // What plays next, for a taskbar that shows it (Dock Labs' player): the open playlist's next
   // videos, or YouTube's own "Up next" list, five at most. Read by place and by link, not by label, so
   // it works in every language; sent only when it changes. `current` is the title Windows' media
   // controls show (the page's media session), so the taskbar knows the list is for what it shows.
@@ -178,7 +178,31 @@
     post({ type: 'upNext', ...now });
   }, 2000);
 
+  // Watch later for the video playing, asked by Dock Labs' player: YouTube's own Save, whose list
+  // always starts with Watch later. Ticked only when it says it is not ticked yet, so a second press never
+  // takes it out again; then the list is closed.
+  // ponytail: follows YouTube's Save list as it is built today; if it changes, nothing is ticked (never untick).
+  const watchLater = async () => {
+    const meta = document.querySelector('ytd-watch-metadata');
+    const button = meta && [...meta.querySelectorAll('#actions button')].find(b => b.querySelector('path[d^="M19 2H5a2 2 0 00-2 2v16.8"]'));
+    if (location.pathname !== '/watch' || !button) return 'no video';
+    button.click();
+    let first = null;
+    for (let tries = 0; tries < 30 && !first; tries++) {
+      await new Promise(r => setTimeout(r, 100));
+      first = document.querySelector('ytd-popup-container ytd-playlist-add-to-option-renderer #checkbox, ytd-popup-container yt-list-item-view-model, ytd-popup-container toggleable-list-item-view-model');
+    }
+    if (!first) return 'no list';
+    const state = (first.matches('[aria-checked],[aria-pressed]') ? first : first.querySelector('[aria-checked],[aria-pressed]'));
+    const ticked = state && (state.getAttribute('aria-checked') ?? state.getAttribute('aria-pressed'));
+    if (ticked === 'false') (state.matches('button,[role=checkbox],#checkbox') ? state : first).click();
+    await new Promise(r => setTimeout(r, 300));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    return ticked === 'false' ? 'saved' : ticked === 'true' ? 'already' : 'unknown';
+  };
+
   window.__glaze = {
+    watchLater,
     css(baseCss, optionsCss) {
       if (baseCss !== null) base.textContent = baseCss;
       options.textContent = optionsCss;

@@ -10,7 +10,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Glaze</RootNamespace>
-    <Version>2.2.7</Version>
+    <Version>2.2.8</Version>
   </PropertyGroup>
 
   <ItemGroup>
