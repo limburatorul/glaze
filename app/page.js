@@ -69,7 +69,45 @@
     const items = document.querySelector('ytd-mini-guide-renderer #items');
     if (items && mini[0].previousElementSibling !== items) items.after(...mini);
   };
-  const addAll = () => { addGear(); addMini(); };
+  const iconButton = (id, label, d, onClick) => {
+    const b = document.createElement('button');
+    b.id = id; b.className = 'yp-icon'; b.title = label; b.setAttribute('aria-label', label);
+    b.append(svg(d));
+    b.onclick = onClick;
+    return b;
+  };
+
+  // Back in place of YouTube's menu button (not every mouse has a back button). Greyed out with nowhere to go.
+  const back = iconButton('yp-back', 'Back', 'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z', () => history.back());
+  const canGoBack = () => { back.disabled = window.navigation ? !navigation.canGoBack : false; };
+  if (window.navigation) navigation.addEventListener('currententrychange', canGoBack);
+  const addBack = () => {
+    const menu = document.querySelector('ytd-masthead #start #guide-button');
+    if (menu && back.nextElementSibling !== menu) menu.before(back);
+    canGoBack();
+  };
+
+  // Share and Save on a video while its title block (where YouTube keeps them) is hidden: they press YouTube's
+  // own buttons, which work hidden. Found by place (Share) and by icon (Save's bookmark), not by label, so
+  // they work in every language. Shown only when there is a button to press.
+  const metaButton = which => {
+    const meta = document.querySelector('ytd-watch-metadata');
+    if (location.pathname !== '/watch' || !meta || meta.offsetParent) return null;
+    if (which === 'share') return meta.querySelector('#top-level-buttons-computed yt-button-view-model button');
+    return [...meta.querySelectorAll('#actions button')].find(b => b.querySelector('path[d^="M19 2H5a2 2 0 00-2 2v16.8"]')) || null;
+  };
+  const share = iconButton('yp-share', 'Share', 'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92s2.92-1.31 2.92-2.92-1.31-2.92-2.92-2.92z',
+    () => metaButton('share')?.click());
+  const save = iconButton('yp-save', 'Save to playlist', 'M14 10H3v2h11v-2zm0-4H3v2h11V6zm4 8v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zM3 16h7v-2H3v2z',
+    () => metaButton('save')?.click());
+  const addVideoButtons = () => {
+    if (!pizza.parentElement) return;
+    if (share.nextElementSibling !== save || save.nextElementSibling !== pizza) pizza.before(share, save);
+    share.hidden = !metaButton('share');
+    save.hidden = !metaButton('save');
+  };
+
+  const addAll = () => { addGear(); addMini(); addBack(); addVideoButtons(); };
   addAll();
   setInterval(addAll, 1000);
 
