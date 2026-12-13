@@ -54,7 +54,7 @@ internal static class Test
         var controller = await env.CreateCoreWebView2ControllerAsync(form.Handle);
         await work(controller.CoreWebView2);
         controller.Close();
-        await Task.WhenAny(exited.Task, Task.Delay(10000));
+        if (await Task.WhenAny(exited.Task, Task.Delay(10000)) != exited.Task) Console.WriteLine("   (browser process still running after 10 s)");
     }
 
     private static async Task Run(Form form, string root)
@@ -74,8 +74,16 @@ internal static class Test
             var cookie = core.CookieManager.CreateCookie("glaze_test", "signed-in", ".youtube.com", "/");
             cookie.Expires = DateTime.UtcNow.AddYears(1);
             core.CookieManager.AddOrUpdateCookie(cookie);
+            // AddOrUpdateCookie doesn't wait for the cookie store; reading back does, so it is in before the close.
+            Check((await core.CookieManager.GetCookiesAsync("https://www.youtube.com")).Any(c => c.Name == "glaze_test"), "2.1 layout: the cookie is set");
         });
         Check(Preferences(Path.Combine(oldLocal, "WebView2")).Contains(Json(oldExt)), "2.1 layout: SponsorBlock recorded under %LOCALAPPDATA%\\Glaze\\app\\ext");
+        // Read back before the move, so a cookie that was never written isn't blamed on the move.
+        await WithProfile(form, Path.Combine(oldLocal, "WebView2"), async core =>
+        {
+            var cookies = await core.CookieManager.GetCookiesAsync("https://www.youtube.com");
+            Check(cookies.Any(c => c.Name == "glaze_test" && c.Value == "signed-in"), $"2.1 layout: the cookie is saved ({cookies.Count} cookies)");
+        });
 
         // 2. Glaze 2.2 starting.
         Data.Move(roaming, Path.Combine(root, "Local"));
