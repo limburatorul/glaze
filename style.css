@@ -130,7 +130,9 @@ ytd-mini-guide-entry-renderer:has(a[title="Shorts"], a[aria-label="Shorts"]),
 ytd-statement-banner-renderer, ytd-banner-promo-renderer, #masthead-ad,
 ytd-ad-slot-renderer, ytd-merch-shelf-renderer,
 #voice-search-button,
-ytd-guide-section-renderer:has(#guide-section-title) /* "Explorează", "Mai multe de la YouTube" */
+ytd-guide-section-renderer:has(a[href="/gaming"], a[href="/podcasts"]), /* "Explorează" */
+ytd-guide-section-renderer:has(a[href^="https://music.youtube.com"], a[href^="https://www.youtubekids.com"]) /* "Mai multe de la YouTube" */
+/* după linkuri, nu după #guide-section-title: îl au toate secțiunile, și cele fără titlu (Home, You) */
 { display: none !important; }
 
 /* previzualizarea de la hover (ytd-video-preview) stă parcată în afara ecranului; după ce fereastra
@@ -162,9 +164,8 @@ ytd-masthead #end { padding-right: 138px; }
 #yp-settings svg, .yp-icon svg { width: 24px; height: 24px; fill: currentColor; }
 .yp-icon[hidden] { display: none; }
 .yp-icon:disabled { opacity: .35; cursor: default; }
-/* Back (page.js) ia locul butonului de meniu; meniul mare nu mai are cum fi deschis */
-#yp-back { margin: 0 8px 0 0; }
-ytd-masthead #guide-button { display: none !important; }
+/* Back (page.js), înaintea butonului de meniu */
+#yp-back { margin: 0 4px 0 0; }
 /* History / Playlists / Watch later în meniul lateral îngust (page.js), la fel ca intrările YouTube */
 .yp-mini {
   display: flex; flex-direction: column; align-items: center; gap: 6px; width: 64px; padding: 16px 0 14px;
