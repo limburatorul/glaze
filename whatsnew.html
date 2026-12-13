@@ -50,6 +50,11 @@
   // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
   // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
   const CHANGELOG = [
+    { version: '2.2.5', date: '2026-12-13',
+      changes: [
+        'A Back button at the left of the top bar, in place of YouTube’s menu button, for mice without back and forward buttons. It’s greyed out when there’s nowhere to go back to.',
+        'Share and Save to playlist in the top bar while you watch with the title and description hidden, so a video can be saved before it drops out of your suggestions. They open YouTube’s own share and save windows.'
+      ] },
     { version: '2.2.4', date: '2026-12-13',
       changes: [
         'History, Playlists and Watch later sit in the narrow side menu, under You, one click away instead of behind its pop-up.',
