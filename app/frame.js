@@ -1,4 +1,4 @@
-// Runs on every page Glaze shows (the app injects it on DOMContentLoaded): the window has no caption of
+// Runs on every page Glaze shows (the app registers it to run as each document is created): the window has no caption of
 // its own, so this draws minimise / maximise / close over the top right corner. On YouTube the top bar
 // is the title bar and drags the window (style.css); anywhere else - Google's sign-in - there is no such
 // bar, so a Glaze one is drawn here, with the icon, in the same glass.
@@ -7,8 +7,9 @@
   const post = msg => window.chrome.webview.postMessage(msg);
   const youtube = location.hostname === 'www.youtube.com';
 
-  const css = document.createElement('style');
-  css.textContent = `
+  // A constructed sheet: there is no <html> yet to put a <style> in, and it comes after the page's own CSS.
+  const css = new CSSStyleSheet();
+  css.replaceSync(`
     #yp-caption { position: fixed; top: 0; right: 0; z-index: 2147483647; display: flex; height: ${youtube ? 56 : 40}px;
       -webkit-app-region: no-drag; app-region: no-drag; }
     #yp-caption button { width: 46px; height: 100%; border: 0; padding: 0; background: transparent; color: #fff;
@@ -23,9 +24,13 @@
       border-bottom: 1px solid rgba(255, 255, 255, 0.08); -webkit-app-region: drag; app-region: drag; }
     #yp-titlebar img { width: 18px; height: 18px; }
     html.yp-fullscreen #yp-caption, html.yp-fullscreen #yp-titlebar,
-    html:has(:fullscreen) #yp-caption, html:has(:fullscreen) #yp-titlebar { display: none; }`;
-  document.documentElement.append(css);
+    html:has(:fullscreen) #yp-caption, html:has(:fullscreen) #yp-titlebar { display: none; }`);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, css];
 
+  // The elements once the page has its <body>.
+  const mount = (...els) => document.readyState === 'loading'
+    ? document.addEventListener('DOMContentLoaded', () => document.documentElement.append(...els), { once: true })
+    : document.documentElement.append(...els);
   if (!youtube) {
     const bar = document.createElement('div');
     bar.id = 'yp-titlebar';
@@ -33,7 +38,7 @@
     icon.alt = '';
     icon.src = '%ICON%';
     bar.append(icon, 'Glaze');
-    document.documentElement.append(bar);
+    mount(bar);
   }
 
   const caption = document.createElement('div');
@@ -49,7 +54,7 @@
   button('minimize', 'Minimize', '\uE921');
   const max = button('maximize', 'Maximize', '\uE922');
   button('close', 'Close', '\uE8BB');
-  document.documentElement.append(caption);
+  mount(caption);
 
   window.__glazeFrame = {
     maximized(on) {

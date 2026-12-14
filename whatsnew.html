@@ -50,6 +50,11 @@
   // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
   // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
   const CHANGELOG = [
+    { version: '2.2.9', date: '2026-12-14',
+      changes: [
+        'Pages open faster and show Glaze’s look from the first moment, instead of plain YouTube for a moment first.',
+        'Your background image is no longer sent into every page as text: it loads once and stays cached, and its blur is worked out once instead of on every frame.'
+      ] },
     { version: '2.2.8', date: '2026-12-13',
       changes: [
         'Watch later from Dock Labs’ player: its clock button saves the video playing, through YouTube’s own Save list. A video already there stays there.',

@@ -100,9 +100,14 @@ public sealed class MainForm : Form
         _frameJs = Resources.Text("frame.js").Replace("%ICON%",
             "data:image/png;base64," + Convert.ToBase64String(File.ReadAllBytes(Path.Combine(Resources.Web, "icon.png"))));
         _pageJs = Resources.Text("page.js");
-        _baseCss = Resources.Text("style.css") + Wallpaper();
+        _baseCss = Resources.Text("style.css");
 
-        core.DOMContentLoaded += async (_, _) => await Inject();
+        core.AddWebResourceRequestedFilter(WallpaperHost + "*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += ServeWallpaper;
+        await Register();
+        // The window's state, which changes too often to go into the registered script.
+        core.DOMContentLoaded += (_, _) => Run($"window.__glazeFrame && (window.__glazeFrame.maximized({Js(WindowState == FormWindowState.Maximized)}), " +
+            $"window.__glazeFrame.fullscreen({Js(_beforeFullScreen != null)}))");
         core.WebMessageReceived += OnMessage;
         // Links that try to open a new window stay in this one. Anything that isn't a web page - SponsorBlock
         // opens its welcome page as a tab on first run - has no tab to go to and is dropped, as in Electron.
@@ -151,16 +156,27 @@ public sealed class MainForm : Form
 
     /// <summary>The wallpaper behind the glass: the image picked in Settings, else a background.* next to
     /// Glaze.exe (how it was chosen before Settings could), else the one Glaze ships with.</summary>
-    private static string Wallpaper()
+    private static string? WallpaperFile() => new[] { PickedBackgroundDir, AppContext.BaseDirectory }
+        .SelectMany(dir => BackgroundTypes.Select(e => Path.Combine(dir, $"background.{e}")))
+        .Append(Path.Combine(Resources.Web, "background.png")).FirstOrDefault(File.Exists);
+
+    /// <summary>Where the page loads the wallpaper from (WebResourceRequested hands it the file), not the
+    /// image itself as text: that was megabytes to pass and parse on every page load. The file's date in
+    /// the address, so a newly picked one is not taken from the cache.</summary>
+    private const string WallpaperHost = "https://glaze.invalid/";
+    private static string? WallpaperUrl() =>
+        WallpaperFile() is { } file ? $"{WallpaperHost}background?{File.GetLastWriteTimeUtc(file).Ticks}" : null;
+
+    private void ServeWallpaper(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
     {
-        var file = new[] { PickedBackgroundDir, AppContext.BaseDirectory }
-            .SelectMany(dir => BackgroundTypes.Select(e => Path.Combine(dir, $"background.{e}")))
-            .Append(Path.Combine(Resources.Web, "background.png")).FirstOrDefault(File.Exists);
-        if (file == null) return "";
-        var type = Path.GetExtension(file)[1..].Replace("jpg", "jpeg");
-        // Straight into the rule, not through a CSS variable: Chromium drops a variable longer than 2 MB,
-        // which a photo is once base64 encoded.
-        return $"html::after{{background-image:url(\"data:image/{type};base64,{Convert.ToBase64String(File.ReadAllBytes(file))}\")}}";
+        var file = WallpaperFile();
+        e.Response = file == null
+            ? _env!.CreateWebResourceResponse(null, 404, "Not Found", "")
+            // Read whole, not streamed: an open file could not be replaced from Settings meanwhile.
+            // Readable by YouTube only (CORS), which blurs it in a canvas (page.js).
+            : _env!.CreateWebResourceResponse(new MemoryStream(File.ReadAllBytes(file)), 200, "OK",
+                $"Content-Type: image/{Path.GetExtension(file)[1..].Replace("jpg", "jpeg")}\n" +
+                "Access-Control-Allow-Origin: https://www.youtube.com\nCache-Control: max-age=31536000, immutable");
     }
 
     private static string OptionsCss() => string.Join("\n", new[]
@@ -195,17 +211,33 @@ public sealed class MainForm : Form
     public static bool OnYouTube(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == "https" && u.Host == "www.youtube.com";
 
-    private async Task Inject()
+    /// <summary>
+    /// The scripts run as each page's document is created, before YouTube's own, so its restyling is there
+    /// from the first frame drawn rather than after the page has loaded. The window's buttons on every
+    /// page; on anything but YouTube (Google's sign-in) a Glaze title bar too, and YouTube's restyling only
+    /// on YouTube. Not in frames: YouTube's ads and embeds are pages of their own. The settings go in
+    /// with it, so it is registered again when they change (the page open now is told directly).
+    /// </summary>
+    private string? _scriptId;
+    private int _registering;
+    private async Task Register()
     {
-        // The window's buttons on every page; on anything but YouTube (Google's sign-in) a Glaze title bar too.
         var core = _web.CoreWebView2;
-        await core.ExecuteScriptAsync(_frameJs);
-        await core.ExecuteScriptAsync($"window.__glazeFrame.maximized({Js(WindowState == FormWindowState.Maximized)}); " +
-            $"window.__glazeFrame.fullscreen({Js(_beforeFullScreen != null)})");
-        // YouTube's restyling only on YouTube: the sign-in pages keep their own look.
-        if (!OnYouTube(_web.Source.ToString())) return;
-        await core.ExecuteScriptAsync(_pageJs);
-        await core.ExecuteScriptAsync($"window.__glaze.css({Js(_baseCss)}, {Js(OptionsCss())})");
+        var n = ++_registering;
+        var id = await core.AddScriptToExecuteOnDocumentCreatedAsync($$"""
+            if (window === window.top) {
+            {{_frameJs}}
+            if (location.hostname === 'www.youtube.com') {
+            {{_pageJs}}
+            window.__glaze.css({{Js(_baseCss)}}, {{Js(OptionsCss())}});
+            window.__glaze.background({{Js(WallpaperUrl())}}, {{Js(Settings.Number("bgBlur"))}});
+            }
+            }
+            """);
+        // A later change (a slider being dragged) registered after this one: that one stays.
+        if (n != _registering) { core.RemoveScriptToExecuteOnDocumentCreated(id); return; }
+        if (_scriptId != null) core.RemoveScriptToExecuteOnDocumentCreated(_scriptId);
+        _scriptId = id;
     }
 
     private void Run(string script)
@@ -218,15 +250,17 @@ public sealed class MainForm : Form
     /// <summary>Called by the settings window after it stored a change.</summary>
     public void SettingChanged(string key)
     {
-        if (key == "onTop") TopMost = Settings.Bool("onTop");
-        else Run($"window.__glaze && window.__glaze.css(null, {Js(OptionsCss())})");
+        if (key == "onTop") { TopMost = Settings.Bool("onTop"); return; }
+        Run($"window.__glaze && window.__glaze.css(null, {Js(OptionsCss())})");
+        if (key == "bgBlur") BackgroundChanged();
+        else _ = Register();
     }
 
     /// <summary>Called by the settings window after it picked or removed a background image.</summary>
     public void BackgroundChanged()
     {
-        _baseCss = Resources.Text("style.css") + Wallpaper();
-        Run($"window.__glaze && window.__glaze.css({Js(_baseCss)}, {Js(OptionsCss())})");
+        Run($"window.__glaze && window.__glaze.background({Js(WallpaperUrl())}, {Js(Settings.Number("bgBlur"))})");
+        _ = Register();
     }
 
     private void OnMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)

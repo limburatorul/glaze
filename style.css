@@ -43,12 +43,11 @@ html {
   background: #0e0e12 !important;
   --yt-spec-base-background: transparent !important;
 }
-/* imaginea (pusă de Glaze ca background-image pe html::after), estompată cât cere Setări (--bg-blur).
+/* imaginea (pusă de page.js ca background-image pe html::after, deja estompată cât cere Setări: --bg-blur).
    Marginea iese din ecran cât blur-ul, altfel s-ar vedea marginile estompate spre negru. */
 html::after {
   content: ""; position: fixed; inset: calc(var(--bg-blur, 0) * -2px); pointer-events: none; z-index: -2;
   background: none center / cover;
-  filter: blur(calc(var(--bg-blur, 0) * 1px));
 }
 /* vinietă peste imagine: ține textul lizibil (--bg-dim) */
 html::before {

@@ -1,17 +1,41 @@
-// Runs in youtube.com once per document (the app injects it on DOMContentLoaded).
+// Runs in youtube.com once per document, as it is created: before YouTube's own scripts and before
+// there is any <html> to add to (the app registers it).
 // Everything is built with DOM calls, not innerHTML: YouTube enforces Trusted Types.
 (() => {
   if (window.__glaze) return;
   const post = msg => window.chrome.webview.postMessage(msg);
 
-  // Two style elements: the fixed look (style.css) and the part the settings rewrite.
-  const style = id => {
-    const s = document.createElement('style');
-    s.id = id;
-    document.documentElement.append(s);
-    return s;
+  // Constructed sheets, which need no <html> and come after the page's own CSS: the fixed look (style.css),
+  // the part the settings rewrite, and the wallpaper.
+  const base = new CSSStyleSheet(), options = new CSSStyleSheet(), wall = new CSSStyleSheet();
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, base, options, wall];
+
+  // The wallpaper, blurred once here rather than by the GPU on every frame (a `filter` on html::after).
+  // Drawn at the image's size, so the blur is scaled by how much `cover` stretches it on screen.
+  // ponytail: scaled for the window size at the time; a resize leaves the blur a little off until the next change.
+  let wallBlob = null, wallCall = 0;
+  const background = async (url, blur) => {
+    const call = ++wallCall;
+    let src = url;
+    // An image the browser can't read gets shown as it is, unblurred.
+    if (url && blur > 0) try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous'; // the app allows youtube.com to read it, so the canvas can be saved
+      img.src = url;
+      await img.decode();
+      const cover = Math.max(innerWidth / img.naturalWidth, innerHeight / img.naturalHeight);
+      const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+      const ctx = canvas.getContext('2d');
+      ctx.filter = `blur(${blur / cover}px)`;
+      ctx.drawImage(img, 0, 0);
+      src = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
+    } catch { src = url; }
+    // A later call (a slider being dragged) got there first: this one is dropped.
+    if (call !== wallCall) { if (src !== url) URL.revokeObjectURL(src); return; }
+    if (wallBlob) URL.revokeObjectURL(wallBlob);
+    wallBlob = src !== url ? src : null;
+    wall.replaceSync(src ? `html::after { background-image: url("${src}"); }` : '');
   };
-  const base = style('glaze-base'), options = style('glaze-options');
 
   // Blurred copy of the video behind it, filling the letterbox. A 32x18 canvas redrawn at
   // 10fps is enough once it's blurred; CSS stretches it (see #yp-ambient in style.css).
@@ -108,7 +132,7 @@
   };
 
   const addAll = () => { addGear(); addMini(); addBack(); addVideoButtons(); };
-  addAll();
+  document.addEventListener('DOMContentLoaded', addAll, { once: true });
   setInterval(addAll, 1000);
 
   // The pizza pulses twice 3 s after the page opens, then every 10 s, so it gets seen. Not while the window
@@ -204,9 +228,10 @@
   window.__glaze = {
     watchLater,
     css(baseCss, optionsCss) {
-      if (baseCss !== null) base.textContent = baseCss;
-      options.textContent = optionsCss;
+      if (baseCss !== null) base.replaceSync(baseCss);
+      options.replaceSync(optionsCss);
     },
+    background,
     shown(on) {
       if (!on) { clearTimeout(nudge); nudge = null; } else if (!nudge) schedule(10000);
     },

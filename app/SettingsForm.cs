@@ -145,7 +145,7 @@ public sealed class SettingsForm : Form
         _main.BackgroundChanged();
     }
 
-    /// <summary>The wallpaper goes into YouTube's page inline, so a photo straight off a camera (10 MB and
+    /// <summary>The wallpaper is read whole into YouTube's page on every load, and a photo straight off a camera (10 MB and
     /// more) never showed up. It is kept at the size of the largest screen, which is all it is shown at.
     /// (System.Drawing throws OutOfMemoryException for a file it can't read as an image.)</summary>
     private static void SaveScreenSized(string source, string target)
