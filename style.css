@@ -140,6 +140,12 @@ html { overflow-x: clip !important; }
 /* bara de derulare din previzualizare stă lipită de marginile ei, care o taie: punctul ieșea pe jumătate
    (la YouTube la fel, dar pe cardurile mici se vede). 6px înăuntru, cât jumătatea punctului */
 .ytdVideoPreviewMediaContainer yt-progress-bar { left: 6px !important; right: 6px !important; width: auto !important; transform: translateY(-6px); }
+/* cadrul arătat deasupra barei are mărime fixă (164x94) și pe cardurile mici nu încape în previzualizare, care îl tăia:
+   iese deasupra ei, ca un tooltip; doar playerul rămâne tăiat la colțurile rotunde. Previzualizarea vine după
+   bara de categorii în pagină, deci la același z-index (2019) trece peste ea, iar bara de sus (2020) rămâne deasupra */
+.ytdVideoPreviewMediaContainer { overflow: visible !important; }
+.ytdVideoPreviewMediaContainer .html5-video-player { border-radius: 12px; overflow: hidden; }
+.ytdVideoPreviewLoaderVideoPreviewContainer { z-index: 2019; }
 
 /* ---------- Grilă: lățimea cardului din Setări, coloanele se calculează singure ---------- */
 ytd-rich-grid-renderer #contents {
