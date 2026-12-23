@@ -50,6 +50,10 @@
   // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
   // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
   const CHANGELOG = [
+    { version: '2.2.12', date: '2026-12-23',
+      changes: [
+        'Glaze is digitally signed now. Windows names its publisher, Bogdan Tucu, instead of "Unknown publisher". Windows can still show "Windows protected your PC" for a while, until the new certificate has earned its trust: choose More info, then Run anyway.'
+      ] },
     { version: '2.2.11', date: '2026-12-14',
       changes: [
         'On small cards, the frame shown over a hover preview’s bar is whole: it rises above the preview instead of being cut off.'

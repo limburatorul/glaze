@@ -49,7 +49,7 @@ Tests: `test\installer-move.ps1` (the installer's data move) and `dotnet run --p
 
 Glaze needs the Microsoft Edge WebView2 Runtime, which Windows 11 already has; if it is missing, Glaze says so and links to it.
 
-It is not code-signed, so SmartScreen shows *"Windows protected your PC"* the first time, with the run button behind **More info → Run anyway**.
+It is digitally signed (publisher: Bogdan Tucu), but the certificate is new, so SmartScreen can still show *"Windows protected your PC"* the first time, with the run button behind **More info → Run anyway**.
 
 ## Build from source
 

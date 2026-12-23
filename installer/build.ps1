@@ -10,6 +10,8 @@
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
+# Signs with the studio's certificate; a checkout without the tools folder beside it builds unsigned.
+$sign = "$(Split-Path $root)\tools\sign.ps1"; if (Test-Path $sign) { . $sign } else { $innoSign = @(); function Set-Signature { } }
 $project = Join-Path $root 'app\Glaze.csproj'
 $dist = Join-Path $root 'dist'
 $publishDir = Join-Path $dist 'app'
@@ -27,6 +29,7 @@ dotnet publish $project -c Release -r win-x64 --self-contained true -o $publishD
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 
 $exe = Join-Path $publishDir 'Glaze.exe'
+Set-Signature $exe
 $portable = Join-Path $dist "Glaze-$version-portable.exe"
 Copy-Item $exe $portable
 Write-Host ("  portable:  {0} ({1:N1} MB)" -f $portable, ((Get-Item $portable).Length / 1MB)) -ForegroundColor Green
@@ -38,7 +41,7 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw "ISCC.exe not found - install Inno Setup 6" }
 
-& $iscc "/DAppVersion=$version" (Join-Path $PSScriptRoot 'Glaze.iss') /Q
+& $iscc @innoSign "/DAppVersion=$version" (Join-Path $PSScriptRoot 'Glaze.iss') /Q
 if ($LASTEXITCODE -ne 0) { throw "installer failed" }
 
 $setup = Join-Path $dist "Glaze-Setup-$version.exe"

@@ -45,6 +45,11 @@ SetupIconFile=..\build\icon.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+; the build passes the "certum" sign tool when the certificate is there; Inno signs the installer and the uninstaller
+#ifdef Signed
+SignTool=certum
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -62,8 +67,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Launch {#AppName}"; Flags: nowait postinstall skipifsilent runasoriginaluser
-; An update (the updater runs this silently) starts Glaze again when it is done, as the user, not as admin.
-Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
+; An update (the updater or Launchpad runs this silently) starts Glaze again when it is done, as the user, not as admin. Through
+; explorer.exe, because runasoriginaluser alone only works when Setup asked for UAC itself, and Launchpad's elevated copy doesn't.
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallDelete]
 ; The unpacked page files and WebView2's data (sign-in included), where 2.2 keeps them and where they were
