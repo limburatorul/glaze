@@ -5,7 +5,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Glaze settings</title>
 <style>
-  :root { --accent: #8b5cf6; --text: #f2f2f5; --muted: rgba(242, 242, 245, 0.6); }
+  :root { --accent: #8b5cf6; --text: #f2f2f5; --muted: rgba(242, 242, 245, 0.6); color-scheme: dark; }
   html, body { margin: 0; background: transparent; color: var(--text); font: 14px/1.4 "Segoe UI Variable", "Segoe UI", sans-serif; }
   body { padding: 16px; }
   section {
@@ -17,6 +17,9 @@
   label + label { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   output { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 48px; text-align: right; }
   .range { display: flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; }
+
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); background-clip: padding-box; border: 2px solid transparent; border-radius: 5px; }
 
   /* switch */
   input[type=checkbox] {
@@ -111,9 +114,18 @@
     <p id="update-status" class="lines" role="status"></p>
   </section>
 <script>
-  // The answer to Check for updates (empty when the update dialog opened instead).
+  // The answer to Check for updates.
   window.chrome.webview.addEventListener('message', e => {
     if (e.data && e.data.type === 'updateStatus') document.getElementById('update-status').textContent = e.data.text;
+  });
+  // A downloaded update: the button installs it, until it is.
+  window.chrome.webview.addEventListener('message', e => {
+    if (!e.data || e.data.type !== 'update' || !e.data.version) return;
+    const b = document.querySelector('[data-action="checkUpdates"], [data-action="installUpdate"]');
+    b.dataset.action = 'installUpdate';
+    b.textContent = `Install version ${e.data.version}`;
+    b.title = 'Install and restart';
+    document.getElementById('update-status').textContent = e.data.trouble || '';
   });
   // Sent by Glaze after the settings: the Protagonist Labs apps that add something here, and one discount line.
   window.chrome.webview.addEventListener('message', e => {

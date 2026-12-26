@@ -31,10 +31,6 @@ internal static class Program
         Ecosystem.WriteCard();
         var form = new MainForm(url);
         form.Load += (_, _) => _ = Listen(form);
-        // Started again by the update script because the installer did not run (Updater.InstallAndRestart).
-        if (args.Contains(Updater.Declined))
-            form.Shown += (_, _) => MessageBox.Show(form, $"Update not installed. Windows' permission was declined or the installer stopped, so Glaze carries on with {Updater.Current}.",
-                "Glaze", MessageBoxButtons.OK, MessageBoxIcon.Information);
         Application.Run(form);
     }
 

@@ -33,6 +33,13 @@ internal static class Native
         DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref on, sizeof(int));
     }
 
+    /// <summary>The title bar in the window's own colour.</summary>
+    public static void CaptionColor(IntPtr hwnd, Color color)
+    {
+        var value = ColorTranslator.ToWin32(color);
+        DwmSetWindowAttribute(hwnd, 35, ref value, sizeof(int)); // DWMWA_CAPTION_COLOR
+    }
+
     /// <summary>Windows 11's acrylic behind the whole window; the content must be transparent to show it.</summary>
     public static void Acrylic(IntPtr hwnd)
     {

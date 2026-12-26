@@ -158,7 +158,7 @@ ytd-rich-grid-renderer #contents > :not(ytd-rich-item-renderer) { grid-column: 1
 
 /* ---------- Bara de sus = bara de titlu a ferestrei ---------- */
 #masthead-container { -webkit-app-region: drag; app-region: drag; }
-#masthead-container :is(button, a, input, form, ytd-searchbox, yt-searchbox, ytd-topbar-menu-button-renderer, #yp-settings, #yp-pizza) {
+#masthead-container :is(button, a, input, form, ytd-searchbox, yt-searchbox, ytd-topbar-menu-button-renderer, #yp-settings, #yp-pizza, #yp-update) {
   -webkit-app-region: no-drag; app-region: no-drag;
 }
 /* loc pentru butoanele Windows (minimizare / maximizare / închidere), puse de frame.js peste capătul barei */
@@ -183,6 +183,13 @@ ytd-masthead #end { padding-right: 138px; }
 .yp-mini:hover { background: rgba(255, 255, 255, 0.1); }
 .yp-mini:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .yp-mini svg { width: 24px; height: 24px; fill: currentColor; }
+/* A downloaded update (page.js), until it is installed */
+#yp-update {
+  height: 36px; margin-left: 8px; border: 0; border-radius: 8px; padding: 0 14px; white-space: nowrap;
+  background: var(--accent); color: #fff; font: 600 14px "Roboto", "Segoe UI", sans-serif; cursor: pointer;
+}
+#yp-update:hover { filter: brightness(1.1); }
+#yp-update:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* Buy me a pizza: roșu, la fel în toate aplicațiile studioului; page.js îl face să pulseze */
 #yp-pizza {
   height: 36px; margin-left: 8px; border: 0; border-radius: 8px; padding: 0 14px; white-space: nowrap;

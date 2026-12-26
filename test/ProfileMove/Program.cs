@@ -14,9 +14,11 @@ namespace Glaze;
 internal static class Test
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        // "updates [picture folder]": the self-update and Glaze's own dialog and notice instead (Updates.cs).
+        if (args.FirstOrDefault() == "updates") return Updates.Run(args.ElementAtOrDefault(1));
         var root = Path.Combine(Path.GetTempPath(), "glaze-profile-" + Guid.NewGuid().ToString("N")[..8]);
         var exit = 1;
         var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-20000, 0), Size = new Size(400, 300) };
@@ -123,7 +125,7 @@ internal static class Test
             await Task.Delay(250);
             if (web.CoreWebView2 != null) state = await web.CoreWebView2.ExecuteScriptAsync("document.getElementById('title').textContent + ' | ' + document.querySelectorAll('nav button').length + ' | ' + document.querySelector('.banner img')?.getAttribute('src') + ' ' + document.querySelector('.banner img')?.naturalWidth");
         }
-        Check(state == "\"What's new in Glaze 2.2.12 | 2 | whats-new/2.2.jpg 1920\"", $"What's new after an update from 2.0.5, under 2.2's own picture: {state}");
+        Check(state == "\"What's new in Glaze 2.2.13 | 2 | whats-new/2.2.jpg 1920\"", $"What's new after an update from 2.0.5, under 2.2's own picture: {state}");
         await using (var png = File.Create(Path.Combine(Path.GetTempPath(), "glaze-whatsnew-test.png")))
             await web.CoreWebView2!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
         await web.CoreWebView2!.ExecuteScriptAsync("document.getElementById('close').click()");

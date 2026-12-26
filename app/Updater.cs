@@ -11,18 +11,17 @@ namespace Glaze;
 //   • a check that fails (offline, timeout, GitHub rate limit or 5xx, an unreadable answer) throws,
 //     so it is never mistaken for "nothing newer": the manual check says it couldn't check, the
 //     automatic one stays quiet and tries again next hour;
-//   • "Later" silences that one version for this session only; it is deliberately not persisted. Only
-//     "Later" does: a download that failed or was cancelled is offered again at the next check;
-//   • updating downloads the release's asset, checks its size and SHA-256 against what GitHub published
-//     for it, then hands off to a detached one-shot .cmd and quits: nothing in this process can outlive
-//     the file that is about to replace it. The script waits for this PID, puts the new version in place
-//     and starts Glaze again.
-// Two kinds of copy, two assets: the installed one runs the new installer silently; the portable one
-// (no uninstaller next to it) swaps its own exe for the new portable exe.
-// Since 2.2 the installer is per machine. Inno's setup.exe itself runs as the user and asks Windows for
-// admin (the UAC prompt) on its own, so the script starts it as before. Accepted, the installer starts
-// the new Glaze when it is done ([Run] in installer\Glaze.iss); declined, it exits with an error and the
-// script starts this Glaze again with --update-declined, which says "Update not installed".
+//   • a newer version downloads by itself, in the background, into %TEMP%\ProtagonistLabs\Glaze, and is
+//     checked against the size and SHA-256 GitHub published for it; then a button in YouTube's top bar and
+//     in Settings ("Install version x") offers it until it is installed. Nothing ever floats or pops up about
+//     an update. A failed download says nothing and is tried again at the next check;
+//   • nothing is installed by itself. Pressing that button installs, with no second question: the file is checked again, then: the installed copy runs
+//     the installer silently and waits for it (still being here afterwards means it did not install); the
+//     portable one puts the new exe beside its own, and a one-shot .cmd swaps them once Glaze has quit;
+//   • a release with no checksum, or a copy run from source, is not downloaded until the button is pressed.
+// Two kinds of copy, two assets: the installed one has an uninstaller next to it, the portable one doesn't.
+// Since 2.2 the installer is per machine. Inno's setup.exe runs as the user and asks Windows for admin
+// (the UAC prompt) on its own; it stops Glaze itself and starts the new one ([Run] in installer\Glaze.iss).
 public static class Updater
 {
     public const string Repo = "limburatorul/glaze";
@@ -31,52 +30,130 @@ public static class Updater
 
     public static Version Current => typeof(Updater).Assembly.GetName().Version is { } v ? new Version(v.Major, v.Minor, v.Build) : new Version(0, 0, 0);
 
-    public static bool Portable => !File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+    internal static bool Portable = !File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+    /// <summary>A published single-file exe; a build run from source has Glaze.dll beside it.</summary>
+    internal static bool Published = !File.Exists(Path.Combine(AppContext.BaseDirectory, "Glaze.dll"));
     // The names the Electron build used, kept because the site's download links are built from them.
     private static bool IsOurAsset(string name) => Portable
         ? name.EndsWith("-portable.exe", StringComparison.OrdinalIgnoreCase)
         : name.StartsWith("Glaze-Setup-", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
-    private static string? _dismissed; // tag the user said "Later" to
-    private static bool _prompting;
+    private static bool _installing;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(5) };
+    private static readonly SemaphoreSlim Gate = new(1, 1); // never two downloads at once
 
-    // a test points this at an unreachable host or a local server that answers 403
+    // a test points these at a local server, a scratch folder and stand-ins that start nothing
     internal static string Feed = $"https://api.github.com/repos/{Repo}/releases/latest";
+    internal static string Folder = Path.Combine(Path.GetTempPath(), "ProtagonistLabs", "Glaze");
+    internal static string Exe = Environment.ProcessPath!;
+    internal static Func<string, Task<int>> RunSetup = async setup =>
+    {
+        // Not Verb = "runas": Setup asks for admin itself, and started elevated it would bring Glaze back as administrator.
+        using var process = Process.Start(new ProcessStartInfo(setup, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART") { UseShellExecute = true })!;
+        await process.WaitForExitAsync();
+        return process.ExitCode;
+    };
+    internal static Action<string> Swap = SwapAndRestart;
+    /// <summary>The newer version still to be installed, offered in Settings and YouTube's top bar.</summary>
+    public static Release? Waiting { get; private set; }
+    /// <summary>"Update not installed" and why, said on those same buttons until the next try.</summary>
+    public static string? Trouble { get; private set; }
+    public static event Action? WaitingChanged;
 
     public const string CheckFailed = "Couldn't check for updates — no connection or GitHub is busy. Try again later.";
 
-    /// <summary>True for the exceptions a failed check throws (as opposed to a bug).</summary>
+    /// <summary>True for the exceptions a failed check or download throws (as opposed to a bug).</summary>
     public static bool Failed(Exception ex) =>
-        ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException;
+        ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException
+            or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception;
+
+    /// <summary>For the test: what a restart of Glaze forgets.</summary>
+    internal static void Forget() { Waiting = null; Trouble = null; }
 
     public static void StartChecks(Form owner)
     {
         var first = new System.Windows.Forms.Timer { Interval = 3000 };
-        first.Tick += async (_, _) => { first.Dispose(); await CheckAndPrompt(owner, manual: false); };
+        first.Tick += async (_, _) => { first.Dispose(); await Check(owner, manual: false); };
         first.Start();
         var every = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 };
-        every.Tick += async (_, _) => await CheckAndPrompt(owner, manual: false);
+        every.Tick += async (_, _) => await Check(owner, manual: false);
         every.Start();
     }
 
-    /// <summary>Offers a newer release. Returns what to tell the user: only the manual check (Settings) gets an
-    /// answer, and a manual check also offers a version the user said "Later" to.</summary>
-    public static async Task<string?> CheckAndPrompt(Form owner, bool manual)
+    /// <summary>Looks for a newer release. Returns what to tell the user: only the manual check (Settings) gets an
+    /// answer.</summary>
+    public static async Task<string?> Check(Form owner, bool manual)
     {
-        if (_prompting) return null;
         Release? release;
         try { release = await Latest(); }
         catch (Exception ex) when (Failed(ex))
         {
             return manual ? CheckFailed : null; // the automatic check stays quiet and tries again next hour
         }
-        if (release == null || release.Version <= Current) return manual ? $"Glaze {Current} is the latest version." : null;
-        if (!manual && release.Tag == _dismissed) return null;
-        _prompting = true;
-        try { if (UpdatePrompt.Show(owner, release)) _dismissed = release.Tag; }
-        finally { _prompting = false; }
-        return null;
+        if (release == null || release.Version <= Current)
+        {
+            if (release != null) Tidy(null); // the setup that brought this version, or an older one
+            SetWaiting(null);
+            return manual ? $"Glaze {Current} is the latest version." : null;
+        }
+        // A release with no checksum, or a copy run from source, waits for the press on Install.
+        if (release.Sha256 != null && Published)
+        {
+            if (!manual && Waiting?.Tag == release.Tag && File.Exists(PathOf(release))) return null;
+            try { (await Ready(release, CancellationToken.None)).Dispose(); }
+            catch (Exception ex) when (Failed(ex))
+            {
+                Debug.WriteLine($"Update not downloaded, tried again at the next check: {ex.Message}");
+                return manual ? $"Couldn't download Glaze {release.Version}. Try again later." : null;
+            }
+        }
+        SetWaiting(release);
+        return manual ? $"Glaze {release.Version} is waiting to be installed." : null;
+    }
+
+    /// <summary>Installs, only ever on a press of Install. The file is checked again right before it runs, and held
+    /// open so that nothing can write to it in between; one that is gone or changed is downloaded again first.</summary>
+    public static async Task Install(Release release)
+    {
+        if (_installing) return;
+        _installing = true;
+        SetTrouble(null);
+        try
+        {
+            using (var file = await Ready(release, CancellationToken.None))
+            {
+                if (Portable)
+                {
+                    var next = Exe + ".new";
+                    await using (var copy = File.Create(next)) await file.CopyToAsync(copy);
+                    Swap(next);
+                    return;
+                }
+                await RunSetup(file.Name);
+            }
+            NotInstalled("Windows' permission was declined or the installer stopped.");
+        }
+        catch (Exception ex) when (Failed(ex))
+        {
+            NotInstalled(ex.Message);
+        }
+        finally { _installing = false; }
+    }
+
+    private static void NotInstalled(string why) => SetTrouble($"Update not installed. {why}");
+
+    private static void SetTrouble(string? trouble)
+    {
+        if (Trouble == trouble) return;
+        Trouble = trouble;
+        WaitingChanged?.Invoke();
+    }
+
+    private static void SetWaiting(Release? release)
+    {
+        if (Waiting?.Tag == release?.Tag) return;
+        (Waiting, Trouble) = (release, null);
+        WaitingChanged?.Invoke();
     }
 
     /// <summary>The latest release, when it carries the asset this copy updates from (else null). Throws when
@@ -101,142 +178,88 @@ public static class Updater
             digest?.StartsWith("sha256:") == true ? digest[7..] : null);
     }
 
-    /// <summary>Downloads the asset, reporting 0..1 progress, and verifies it. Returns its path.</summary>
-    public static async Task<string> Download(Release release, IProgress<double> progress, CancellationToken token)
+    internal static string PathOf(Release release) =>
+        Path.Combine(Folder, Portable ? $"Glaze-{release.Version}-portable.exe" : $"Glaze-Setup-{release.Version}.exe");
+
+    /// <summary>The file, on the disk and just checked: the one downloaded earlier when it is still right, downloaded
+    /// now otherwise. It comes back open for reading, so nothing can write to it while it is open.</summary>
+    internal static async Task<FileStream> Ready(Release release, CancellationToken token)
     {
-        var path = Path.Combine(Path.GetTempPath(), Portable ? $"Glaze-{release.Version}-portable.exe" : $"Glaze-Setup-{release.Version}.exe");
-        using (var response = await Http.GetAsync(release.AssetUrl, HttpCompletionOption.ResponseHeadersRead, token))
+        await Gate.WaitAsync(token);
+        try
         {
-            response.EnsureSuccessStatusCode();
-            var total = response.Content.Headers.ContentLength ?? release.AssetSize;
-            await using var source = await response.Content.ReadAsStreamAsync(token);
-            await using var file = File.Create(path);
-            var buffer = new byte[128 * 1024];
-            long done = 0;
-            int n;
-            while ((n = await source.ReadAsync(buffer, token)) > 0)
+            var path = PathOf(release);
+            Tidy(path);
+            if (await Verified(release) is { } waiting) return waiting;
+            var part = path + ".part";
+            try
             {
-                await file.WriteAsync(buffer.AsMemory(0, n), token);
-                done += n;
-                progress.Report(total > 0 ? (double)done / total : 0);
+                Directory.CreateDirectory(Folder);
+                using (var response = await Http.GetAsync(release.AssetUrl, HttpCompletionOption.ResponseHeadersRead, token))
+                {
+                    response.EnsureSuccessStatusCode();
+                    await using var source = await response.Content.ReadAsStreamAsync(token);
+                    await using var file = File.Create(part);
+                    await source.CopyToAsync(file, token);
+                }
+                // The size catches a cut-off download; the checksum catches everything else. This file is about
+                // to be run, so one that differs from what was published never is.
+                if (await Open(part, release) is not { } good)
+                    throw new IOException("The download doesn't match what GitHub published for it.");
+                good.Dispose();
+                File.Move(part, path, true);
             }
+            finally { File.Delete(part); }
+            return await Verified(release) ?? throw new IOException("The download changed on the disk.");
         }
-        // The size catches a cut-off download; the checksum catches everything else. This file is about
-        // to be run, so one that differs from what was published never is.
-        if (new FileInfo(path).Length != release.AssetSize)
-        {
-            File.Delete(path);
-            throw new IOException("The download was cut short. Try again.");
-        }
-        if (release.Sha256 != null)
-        {
-            string actual;
-            await using (var file = File.OpenRead(path)) actual = Convert.ToHexString(await SHA256.HashDataAsync(file, token));
-            if (!actual.Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Delete(path);
-                throw new IOException("The download doesn't match the checksum GitHub published for it.");
-            }
-        }
-        return path;
+        finally { Gate.Release(); }
     }
 
-    /// <summary>On the command line of the Glaze the script starts again after the installer did not run.</summary>
-    public const string Declined = "--update-declined";
+    /// <summary>The downloaded file, open, when its size and SHA-256 are right; a wrong one is deleted.</summary>
+    internal static Task<FileStream?> Verified(Release release) => Open(PathOf(release), release);
 
-    /// <summary>Hands off to a detached script; the caller then quits so the new version can take our place.</summary>
-    public static void InstallAndRestart(string download)
+    private static async Task<FileStream?> Open(string path, Release release)
     {
-        var exe = Environment.ProcessPath!;
+        if (!File.Exists(path)) return null;
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length == release.AssetSize && (release.Sha256 == null
+            || Convert.ToHexString(await SHA256.HashDataAsync(stream)).Equals(release.Sha256, StringComparison.OrdinalIgnoreCase)))
+        {
+            stream.Position = 0;
+            return stream;
+        }
+        await stream.DisposeAsync();
+        File.Delete(path);
+        return null;
+    }
+
+    /// <summary>Deletes the setups of other versions.</summary>
+    private static void Tidy(string? keep)
+    {
+        if (!Directory.Exists(Folder)) return;
+        foreach (var old in Directory.GetFiles(Folder).Where(f => !f.Equals(keep, StringComparison.OrdinalIgnoreCase)))
+            try { File.Delete(old); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // in use: next time
+    }
+
+    /// <summary>The portable copy: a detached script waits for Glaze to quit, puts the new exe in its place and
+    /// starts it.</summary>
+    private static void SwapAndRestart(string next)
+    {
+        var exe = Exe;
         var pid = Environment.ProcessId;
-        var apply = Portable
-            // move retries: Windows can hold the exe for a moment after the process is gone.
-            ? $"""
-              :move
-              move /y "{download}" "{exe}" >nul || (timeout /t 1 /nobreak >nul & goto move)
-              """
-            : $"""
-              "{download}" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-              set result=%errorlevel%
-              del "{download}"
-              if not "%result%"=="0" start "" "{exe}" {Declined}
-              del "%~f0"
-              exit /b
-              """;
         var script = Path.Combine(Path.GetTempPath(), $"glaze-update-{pid}.cmd");
+        // move retries: Windows can hold the exe for a moment after the process is gone.
         File.WriteAllText(script, $"""
             @echo off
             :wait
             tasklist /FI "PID eq {pid}" | find "{pid}" >nul && (timeout /t 1 /nobreak >nul & goto wait)
-            {apply}
+            :move
+            move /y "{next}" "{exe}" >nul || (timeout /t 1 /nobreak >nul & goto move)
             start "" "{exe}"
             del "%~f0"
             """);
         Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{script}\"") { CreateNoWindow = true, UseShellExecute = false });
-    }
-}
-
-/// <summary>"Glaze x.y.z is available" as a native task dialog: Update downloads with a progress bar,
-/// then installs and restarts; Later closes it. Returns true when the answer was "Later".</summary>
-internal static class UpdatePrompt
-{
-    public static bool Show(Form owner, Updater.Release release)
-    {
-        var update = new TaskDialogButton("Update") { AllowCloseDialog = false };
-        var later = new TaskDialogButton("Later");
-        // Release notes are written in Markdown for GitHub; a task dialog shows plain text.
-        var notes = release.Notes.Replace("**", "").Replace("`", "").Trim();
-        var ask = new TaskDialogPage
-        {
-            Caption = "Glaze update",
-            Heading = $"Glaze {release.Version} is available",
-            Text = $"You have {Updater.Current}." + (notes.Length > 0 ? "\n\n" + notes : ""),
-            Icon = TaskDialogIcon.Information,
-            Buttons = { update, later },
-            DefaultButton = update,
-        };
-
-        var cancel = new CancellationTokenSource();
-        var bar = new TaskDialogProgressBar { Minimum = 0, Maximum = 100 };
-        var stop = new TaskDialogButton("Cancel");
-        var working = new TaskDialogPage
-        {
-            Caption = "Glaze update",
-            Heading = $"Downloading Glaze {release.Version}…",
-            Text = Updater.Portable ? "Glaze will restart when it's done." : "The installer will run and Glaze will restart.",
-            ProgressBar = bar,
-            Buttons = { stop },
-        };
-        stop.Click += (_, _) => cancel.Cancel();
-
-        update.Click += (_, _) => ask.Navigate(working);
-        working.Created += async (_, _) =>
-        {
-            try
-            {
-                var file = await Updater.Download(release, new Progress<double>(p => bar.Value = (int)(p * 100)), cancel.Token);
-                Updater.InstallAndRestart(file);
-                Application.Exit();
-            }
-            catch (OperationCanceledException)
-            {
-                // Cancel was pressed; the dialog is already closing.
-            }
-            catch (Exception ex) when (ex is HttpRequestException or IOException)
-            {
-                working.Navigate(new TaskDialogPage
-                {
-                    Caption = "Glaze update",
-                    Heading = "The update didn't download",
-                    Text = ex.Message,
-                    Icon = TaskDialogIcon.Warning,
-                    Buttons = { TaskDialogButton.Close },
-                });
-            }
-        };
-
-        var answer = TaskDialog.ShowDialog(owner, ask);
-        cancel.Cancel();
-        return answer == later;
+        Application.Exit();
     }
 }

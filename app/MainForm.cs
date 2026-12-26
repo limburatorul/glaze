@@ -76,9 +76,8 @@ public sealed class MainForm : Form
         catch (WebView2RuntimeNotFoundException)
         {
             // Part of Windows 11, but it can be removed; without it there is nothing to show.
-            MessageBox.Show("Glaze needs the Microsoft Edge WebView2 Runtime, which is not installed.\n\n" +
-                "Download it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and start Glaze again.",
-                "Glaze", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Dialog.Say(this, "Glaze needs the Microsoft Edge WebView2 Runtime", "It is not installed on this PC.\n\n" +
+                "Download it from https://go.microsoft.com/fwlink/p/?LinkId=2124703 and start Glaze again.");
             Close();
             return;
         }
@@ -120,6 +119,7 @@ public sealed class MainForm : Form
         core.DocumentTitleChanged += (_, _) => Text = core.DocumentTitle is { Length: > 0 } t ? t : "Glaze";
         core.Navigate(_startUrl);
 
+        Updater.WaitingChanged += ShowWaiting;
         Updater.StartChecks(this);
 
         // Once after an update, and on the first start: this version's notes, or every one since the last
@@ -231,6 +231,7 @@ public sealed class MainForm : Form
             {{_pageJs}}
             window.__glaze.css({{Js(_baseCss)}}, {{Js(OptionsCss())}});
             window.__glaze.background({{Js(WallpaperUrl())}}, {{Js(Settings.Number("bgBlur"))}});
+            window.__glaze.update({{Js(Updater.Waiting?.Version.ToString())}}, {{Js(Updater.Trouble)}});
             }
             }
             """);
@@ -238,6 +239,15 @@ public sealed class MainForm : Form
         if (n != _registering) { core.RemoveScriptToExecuteOnDocumentCreated(id); return; }
         if (_scriptId != null) core.RemoveScriptToExecuteOnDocumentCreated(_scriptId);
         _scriptId = id;
+    }
+
+    /// <summary>A downloaded update is offered in YouTube's top bar and in Settings until it is installed.</summary>
+    private void ShowWaiting()
+    {
+        if (_web.IsDisposed) return;
+        Run($"window.__glaze && window.__glaze.update({Js(Updater.Waiting?.Version.ToString())}, {Js(Updater.Trouble)})");
+        _ = Register();
+        _settings?.PostWaiting();
     }
 
     private void Run(string script)
@@ -272,6 +282,10 @@ public sealed class MainForm : Form
             // Only youtube.com has the settings button.
             case "openSettings" when OnYouTube(e.Source):
                 ShowSettings();
+                break;
+            // "Install version x" in the top bar: the press is the answer, nothing is asked again.
+            case "showUpdate" when OnYouTube(e.Source) && Updater.Waiting is { } waiting:
+                BeginInvoke(() => _ = Updater.Install(waiting));
                 break;
             // Buy me a pizza, beside the settings button: the page in the user's browser.
             case "pizza" when OnYouTube(e.Source):

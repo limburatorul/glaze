@@ -52,5 +52,6 @@ public sealed class WhatsNewForm : Form
     {
         base.OnHandleCreated(e);
         Native.DarkTitleBar(Handle);
+        Native.CaptionColor(Handle, BackColor);
     }
 }

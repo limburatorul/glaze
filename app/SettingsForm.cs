@@ -84,6 +84,7 @@ public sealed class SettingsForm : Form
         {
             _web.CoreWebView2.PostWebMessageAsJson($$"""{"type":"settings","settings":{{Settings.Json}}}""");
             _ = PostWorksWith();
+            PostWaiting();
         }
         else if (type == "set" && msg!["key"]?.GetValueKind() == JsonValueKind.String)
         {
@@ -96,6 +97,7 @@ public sealed class SettingsForm : Form
         else if (type == "openSister" && msg!["id"]?.GetValueKind() == JsonValueKind.String) Ecosystem.OpenSister((string)msg["id"]!);
         else if (type == "pickBackground") PickBackground();
         else if (type == "checkUpdates") _ = CheckUpdates();
+        else if (type == "installUpdate" && Updater.Waiting is { } waiting) _ = Updater.Install(waiting);
         else if (type == "whatsNew") _main.ShowWhatsNew();
         else if (type == "resetBackground")
         {
@@ -104,11 +106,17 @@ public sealed class SettingsForm : Form
         }
     }
 
-    /// <summary>Settings → Check for updates: a newer version opens the update dialog over this window; otherwise
-    /// the answer (latest version, or that the check failed) is written under the button.</summary>
+    /// <summary>Turns Check for updates into "Install version x.y.z" while one is waiting.</summary>
+    public void PostWaiting()
+    {
+        if (!_web.IsDisposed) _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "update", version = Updater.Waiting?.Version.ToString(), trouble = Updater.Trouble }));
+    }
+
+    /// <summary>Settings → Check for updates: the answer is written under the button, which turns into
+    /// "Install version x" when there is a newer one.</summary>
     private async Task CheckUpdates()
     {
-        var answer = await Updater.CheckAndPrompt(this, manual: true);
+        var answer = await Updater.Check(this, manual: true);
         if (!_web.IsDisposed) _web.CoreWebView2?.PostWebMessageAsJson(JsonSerializer.Serialize(new { type = "updateStatus", text = answer ?? "" }));
     }
 
@@ -139,7 +147,7 @@ public sealed class SettingsForm : Form
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OutOfMemoryException)
         {
-            MessageBox.Show(this, $"Glaze couldn't use that image.\n\n{ex.Message}", "Glaze", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Dialog.Say(this, "Glaze couldn't use that image", ex.Message);
             return;
         }
         _main.BackgroundChanged();

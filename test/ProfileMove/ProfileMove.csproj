@@ -10,7 +10,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Glaze</RootNamespace>
-    <Version>2.2.12</Version>
+    <ApplicationIcon>..\..\build\icon.ico</ApplicationIcon>
+    <Version>2.2.13</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -64,13 +64,13 @@
   // Buy me a pizza goes in just before it; the app opens the page in the user's browser.
   const pizza = document.createElement('button');
   pizza.id = 'yp-pizza'; pizza.textContent = '\u{1F355} Buy me a pizza';
-  pizza.title = 'Optional. It goes toward code signing and a Steam listing.'; pizza.setAttribute('aria-label', 'Buy me a pizza');
+  window.__glazeTip(pizza, 'Optional. It goes toward code signing and a Steam listing.'); pizza.setAttribute('aria-label', 'Buy me a pizza');
   pizza.onclick = () => post({ type: 'pizza' });
   const addGear = () => {
     const end = document.querySelector('ytd-masthead #end');
     if (!end || document.getElementById('yp-settings')) return;
     const b = document.createElement('button');
-    b.id = 'yp-settings'; b.title = 'Settings'; b.setAttribute('aria-label', 'Settings');
+    b.id = 'yp-settings'; window.__glazeTip(b, 'Settings'); b.setAttribute('aria-label', 'Settings');
     b.append(svg(gear));
     b.onclick = () => post({ type: 'openSettings' });
     end.append(pizza, b);
@@ -83,7 +83,7 @@
     ['/playlist?list=WL', 'Watch later', 'M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z'],
   ].map(([href, name, d]) => {
     const a = document.createElement('a');
-    a.className = 'yp-mini'; a.href = href; a.title = name;
+    a.className = 'yp-mini'; a.href = href; window.__glazeTip(a, name);
     const t = document.createElement('span');
     t.textContent = name;
     a.append(svg(d), t);
@@ -95,7 +95,7 @@
   };
   const iconButton = (id, label, d, onClick) => {
     const b = document.createElement('button');
-    b.id = id; b.className = 'yp-icon'; b.title = label; b.setAttribute('aria-label', label);
+    b.id = id; b.className = 'yp-icon'; window.__glazeTip(b, label); b.setAttribute('aria-label', label);
     b.append(svg(d));
     b.onclick = onClick;
     return b;
@@ -131,7 +131,18 @@
     save.hidden = !metaButton('save');
   };
 
-  const addAll = () => { addGear(); addMini(); addBack(); addVideoButtons(); };
+  // A downloaded update (the app says which version): a button before the others until it is installed.
+  const update = document.createElement('button');
+  update.id = 'yp-update';
+  update.onclick = () => post({ type: 'showUpdate' });
+  let waiting = null, trouble = null;
+  const addUpdate = () => {
+    if (!waiting) { update.remove(); return; }
+    const first = share.parentElement ? share : pizza;
+    if (first.parentElement && !update.parentElement) first.before(update);
+  };
+
+  const addAll = () => { addGear(); addMini(); addBack(); addVideoButtons(); addUpdate(); };
   document.addEventListener('DOMContentLoaded', addAll, { once: true });
   setInterval(addAll, 1000);
 
@@ -227,6 +238,14 @@
 
   window.__glaze = {
     watchLater,
+    update(version, failed) {
+      waiting = version;
+      trouble = failed;
+      update.textContent = trouble ? `Not installed · Try ${version} again` : `Install version ${version}`;
+      update.setAttribute('aria-label', trouble ? `${trouble} Try Glaze ${version} again` : `Install version ${version} and restart`);
+      window.__glazeTip(update, trouble || 'Install and restart');
+      addUpdate();
+    },
     css(baseCss, optionsCss) {
       if (baseCss !== null) base.replaceSync(baseCss);
       options.replaceSync(optionsCss);

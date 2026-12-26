@@ -23,9 +23,39 @@
       background: rgba(14, 14, 18, 0.55); backdrop-filter: blur(33.6px) saturate(2) brightness(1.05);
       border-bottom: 1px solid rgba(255, 255, 255, 0.08); -webkit-app-region: drag; app-region: drag; }
     #yp-titlebar img { width: 18px; height: 18px; }
+    #yp-tip { position: fixed; z-index: 2147483647; max-width: 320px; box-sizing: border-box; padding: 6px 10px; pointer-events: none;
+      color: #f2f2f5; background: #16161c; border: 1px solid #352f48; border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+      font: 12px/1.4 "Segoe UI Variable", "Segoe UI", sans-serif; }
     html.yp-fullscreen #yp-caption, html.yp-fullscreen #yp-titlebar,
     html:has(:fullscreen) #yp-caption, html:has(:fullscreen) #yp-titlebar { display: none; }`);
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, css];
+
+  // Glaze's own tooltip for its buttons (these and page.js's), in place of the browser's.
+  const tip = document.createElement('div');
+  tip.id = 'yp-tip';
+  tip.setAttribute('aria-hidden', 'true'); // every button has its own name
+  let waitTip;
+  const hideTip = () => { clearTimeout(waitTip); tip.remove(); };
+  const showTip = el => {
+    hideTip();
+    waitTip = setTimeout(() => {
+      if (!el.isConnected || !el.dataset.tip) return;
+      tip.textContent = el.dataset.tip;
+      document.documentElement.append(tip);
+      const at = el.getBoundingClientRect(), size = tip.getBoundingClientRect();
+      tip.style.left = Math.max(8, Math.min(at.left + at.width / 2 - size.width / 2, innerWidth - size.width - 8)) + 'px';
+      tip.style.top = (at.bottom + 6 + size.height > innerHeight - 8 ? at.top - size.height - 6 : at.bottom + 6) + 'px';
+    }, 400);
+  };
+  window.__glazeTip = (el, text) => {
+    el.dataset.tip = text;
+    if (el.yptip) return;
+    el.yptip = true;
+    el.addEventListener('pointerenter', () => showTip(el));
+    el.addEventListener('focus', () => { if (el.matches(':focus-visible')) showTip(el); });
+    for (const gone of ['pointerleave', 'pointerdown', 'blur']) el.addEventListener(gone, hideTip);
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); }, true);
 
   // The elements once the page has its <body>.
   const mount = (...els) => document.readyState === 'loading'
@@ -45,7 +75,7 @@
   caption.id = 'yp-caption';
   const button = (action, label, glyph) => {
     const b = document.createElement('button');
-    b.className = 'yp-caption-' + action; b.title = label; b.setAttribute('aria-label', label);
+    b.className = 'yp-caption-' + action; window.__glazeTip(b, label); b.setAttribute('aria-label', label);
     b.textContent = glyph;
     b.onclick = () => post({ type: 'window', action });
     caption.append(b);
@@ -59,8 +89,8 @@
   window.__glazeFrame = {
     maximized(on) {
       max.textContent = on ? '\uE923' : '\uE922';
-      max.title = on ? 'Restore' : 'Maximize';
-      max.setAttribute('aria-label', max.title);
+      window.__glazeTip(max, on ? 'Restore' : 'Maximize');
+      max.setAttribute('aria-label', max.dataset.tip);
     },
     // F11 fills the screen with the window itself; there is no title bar to draw then.
     fullscreen(on) {

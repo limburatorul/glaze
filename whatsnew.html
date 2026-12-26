@@ -8,6 +8,8 @@
   :root { --accent: #8b5cf6; --text: #f2f2f5; --muted: rgba(242, 242, 245, 0.6); --line: rgba(255, 255, 255, 0.08); color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: transparent; color: var(--text); font: 14px/1.5 "Segoe UI Variable", "Segoe UI", sans-serif; }
   body { display: flex; flex-direction: column; padding: 16px 20px; box-sizing: border-box; }
+  ::-webkit-scrollbar { width: 10px; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); background-clip: padding-box; border: 2px solid transparent; border-radius: 5px; }
   h1 { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
   .body { display: flex; gap: 16px; flex: 1; min-height: 0; }
   nav { width: 170px; flex: none; overflow-y: auto; padding-right: 4px; }
@@ -50,6 +52,12 @@
   // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
   // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
   const CHANGELOG = [
+    { version: '2.2.13', date: '2026-12-26',
+      changes: [
+        'A new version now downloads by itself. When it is ready, a quiet Install button appears at the top of YouTube and in Settings. Nothing pops up over what you are doing, and nothing is installed until you press it.',
+        'One press installs it: Glaze asks no second question, and restarts on the new version.',
+        'Glaze’s messages and button tips wear its own look now, instead of Windows’ grey boxes.'
+      ] },
     { version: '2.2.12', date: '2026-12-23',
       changes: [
         'Glaze is digitally signed now. Windows names its publisher, Bogdan Tucu, instead of "Unknown publisher". Windows can still show "Windows protected your PC" for a while, until the new certificate has earned its trust: choose More info, then Run anyway.'
