@@ -293,7 +293,7 @@ public sealed class MainForm : Form
                 break;
             // What plays next (page.js), for a taskbar's player to show.
             case "upNext" when OnYouTube(e.Source):
-                WriteUpNext(msg!);
+                _ = UpNext(msg!);
                 break;
             // The window's own buttons are on every page (frame.js), Google's sign-in included. The most any
             // page can do with these is minimise, maximise or close the window.
@@ -313,9 +313,48 @@ public sealed class MainForm : Form
     /// Gone while Glaze is closed.</summary>
     private static string UpNextFile => Path.Combine(Data.Dir, "upnext.json");
 
-    /// <summary>Writes what page.js sent, checked: it is a page's word, so only short strings and
+    /// <summary>The video's picture as large as YouTube has it, for a widget (Desk Labs) to show: the browser
+    /// hands Windows' media controls one of 150 pixels. upnext.json names it once it is the current video's.</summary>
+    private static string CoverFile => Path.Combine(Data.Dir, "cover.jpg");
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 8 << 20 };
+    private string _coverAsked = "", _coverReady = "";
+    private JsonNode? _upNext;
+
+    /// <summary>Writes what page.js sent, and again when the video's cover has come.</summary>
+    internal async Task UpNext(JsonNode msg)
+    {
+        var video = msg["video"]?.GetValueKind() == JsonValueKind.String ? (string)msg["video"]! : "";
+        if (!System.Text.RegularExpressions.Regex.IsMatch(video, @"\A[A-Za-z0-9_-]{11}\z")) video = "";
+        var another = video != _coverAsked;
+        if (another) (_coverAsked, _coverReady) = (video, "");
+        _upNext = msg;
+        WriteUpNext(msg, _coverReady != "");
+        if (!another || video == "") return;
+        try
+        {
+            // The first two are 1280 x 720, and very old videos have neither; the last one always is.
+            foreach (var size in new[] { "maxresdefault", "hq720", "mqdefault" })
+            {
+                using var answer = await Http.GetAsync($"https://i.ytimg.com/vi/{video}/{size}.jpg");
+                if (!answer.IsSuccessStatusCode) continue;
+                var picture = await answer.Content.ReadAsByteArrayAsync();
+                if (video != _coverAsked || IsDisposed) return; // another video meanwhile
+                File.WriteAllBytes(CoverFile + ".tmp", picture);
+                File.Move(CoverFile + ".tmp", CoverFile, true);
+                _coverReady = video;
+                WriteUpNext(_upNext, true); // the list may have changed since
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine($"[cover] {ex.Message}");
+        }
+    }
+
+    /// <summary>What page.js sent, checked: it is a page's word, so only short strings and
     /// youtube.com addresses go into the file.</summary>
-    private static void WriteUpNext(JsonNode msg)
+    private static void WriteUpNext(JsonNode msg, bool cover)
     {
         static string Short(JsonNode? node) =>
             node?.GetValueKind() == JsonValueKind.String ? ((string?)node ?? "")[..Math.Min(((string?)node ?? "").Length, 300)] : "";
@@ -328,6 +367,7 @@ public sealed class MainForm : Form
                 items.Add(new JsonObject { ["title"] = Short(item["title"]), ["channel"] = Short(item["channel"]), ["time"] = Short(item["time"]), ["url"] = url });
             }
         var file = new JsonObject { ["current"] = Short(msg["current"]), ["items"] = items };
+        if (cover) file["cover"] = Path.GetFileName(CoverFile);
         try
         {
             var temp = UpNextFile + ".tmp";
@@ -439,7 +479,7 @@ public sealed class MainForm : Form
         whatsNew?.Close();
         _web.Dispose();
         await Task.WhenAny(exited.Task, Task.Delay(5000));
-        try { File.Delete(UpNextFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try { File.Delete(UpNextFile); File.Delete(CoverFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         _flushed = true;
         Close();
     }

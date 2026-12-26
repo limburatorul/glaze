@@ -19,6 +19,7 @@ internal static class Test
         ApplicationConfiguration.Initialize();
         // "updates [picture folder]": the self-update and Glaze's own dialog and notice instead (Updates.cs).
         if (args.FirstOrDefault() == "updates") return Updates.Run(args.ElementAtOrDefault(1));
+        if (args.FirstOrDefault() == "cover") return Cover();
         var root = Path.Combine(Path.GetTempPath(), "glaze-profile-" + Guid.NewGuid().ToString("N")[..8]);
         var exit = 1;
         var form = new Form { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-20000, 0), Size = new Size(400, 300) };
@@ -37,6 +38,48 @@ internal static class Test
             form.Close();
         };
         Application.Run(form);
+        try { Directory.Delete(root, true); } catch (IOException) { }
+        return exit;
+    }
+
+    /// <summary>"cover": Glaze itself on a throwaway profile, muted, plays two videos, the second too old to have a large picture; upnext.json has to name each one
+    /// and its picture, large, within a few seconds.</summary>
+    private static int Cover()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "glaze-cover-" + Guid.NewGuid().ToString("N")[..8]);
+        Data.Move(Path.Combine(root, "Roaming"), Path.Combine(root, "Local"));
+        Directory.CreateDirectory(Data.Dir);
+        File.WriteAllText(Path.Combine(Data.Dir, "whats-new-seen.txt"), Updater.Current.ToString());
+        Resources.Extract();
+        string next = Path.Combine(Data.Dir, "upnext.json"), cover = Path.Combine(Data.Dir, "cover.jpg");
+        var exit = 1;
+        var form = new MainForm("https://www.youtube.com/watch?v=aqz-KE-bpKQ") { ShowInTaskbar = false, StartPosition = FormStartPosition.Manual, Location = new Point(-20000, 0) };
+        form.Shown += async (_, _) =>
+        {
+            try
+            {
+                var web = form.Controls.OfType<Microsoft.Web.WebView2.WinForms.WebView2>().Single();
+                web.CoreWebView2InitializationCompleted += (_, _) => web.CoreWebView2.IsMuted = true;
+                foreach (var (title, url) in new[] { ("Big Buck Bunny", ""), ("Sintel", "https://www.youtube.com/watch?v=eRsGyueVLvQ") })
+                {
+                    if (url != "") web.CoreWebView2.Navigate(url);
+                    var said = "";
+                    for (var i = 0; i < 80 && !(said.Contains(title) && said.Contains("\"cover\":\"cover.jpg\"")); i++)
+                    {
+                        await Task.Delay(250);
+                        said = File.Exists(next) ? File.ReadAllText(next) : "";
+                    }
+                    Check(said.Contains(title) && said.Contains("\"cover\":\"cover.jpg\""), $"{title}: named, with its cover");
+                    using var picture = Image.FromStream(new MemoryStream(File.ReadAllBytes(cover)));
+                    Check(title == "Sintel" ? picture.Width == 320 : picture.Width > 1200, $"{title}: the cover is {picture.Width} x {picture.Height}");
+                }
+                exit = 0;
+            }
+            catch (Exception ex) { Console.WriteLine($"FAILED: {ex.Message}"); }
+            form.Close();
+        };
+        Application.Run(form);
+        if (exit == 0) Console.WriteLine(File.Exists(cover) || File.Exists(next) ? "FAILED: left behind after closing" : "ok - both files are gone after closing");
         try { Directory.Delete(root, true); } catch (IOException) { }
         return exit;
     }
@@ -125,7 +168,7 @@ internal static class Test
             await Task.Delay(250);
             if (web.CoreWebView2 != null) state = await web.CoreWebView2.ExecuteScriptAsync("document.getElementById('title').textContent + ' | ' + document.querySelectorAll('nav button').length + ' | ' + document.querySelector('.banner img')?.getAttribute('src') + ' ' + document.querySelector('.banner img')?.naturalWidth");
         }
-        Check(state == "\"What's new in Glaze 2.2.14 | 2 | whats-new/2.2.jpg 1920\"", $"What's new after an update from 2.0.5, under 2.2's own picture: {state}");
+        Check(state == "\"What's new in Glaze 2.2.15 | 2 | whats-new/2.2.jpg 1920\"", $"What's new after an update from 2.0.5, under 2.2's own picture: {state}");
         await using (var png = File.Create(Path.Combine(Path.GetTempPath(), "glaze-whatsnew-test.png")))
             await web.CoreWebView2!.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, png);
         await web.CoreWebView2!.ExecuteScriptAsync("document.getElementById('close').click()");

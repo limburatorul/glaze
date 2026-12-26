@@ -180,6 +180,7 @@
   // videos, or YouTube's own "Up next" list, five at most. Read by place and by link, not by label, so
   // it works in every language; sent only when it changes. `current` is the title Windows' media
   // controls show (the page's media session), so the taskbar knows the list is for what it shows.
+  // `video` is its id, read from the session's own picture, for the app to fetch the large cover.
   const text = (el, sel) => (el.querySelector(sel)?.textContent || '').trim().replace(/\s+/g, ' ');
   const video = el => {
     const a = el.querySelector('a[href*="/watch?v="]');
@@ -206,7 +207,12 @@
   };
   let sentNext = '';
   setInterval(() => {
-    const now = { current: navigator.mediaSession?.metadata?.title || '', items: upNext() };
+    const session = navigator.mediaSession?.metadata;
+    const now = {
+      current: session?.title || '',
+      video: session?.artwork?.[0]?.src.match(/\/vi(?:_webp)?\/([\w-]{11})\//)?.[1] || '',
+      items: upNext(),
+    };
     const json = JSON.stringify(now);
     if (json === sentNext) return;
     sentNext = json;
