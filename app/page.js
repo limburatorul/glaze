@@ -13,6 +13,8 @@
   // The wallpaper, blurred once here rather than by the GPU on every frame (a `filter` on html::after).
   // Drawn at the image's size, so the blur is scaled by how much `cover` stretches it on screen.
   // ponytail: scaled for the window size at the time; a resize leaves the blur a little off until the next change.
+  // A picture blurred by 40 px needs few pixels: it is drawn small enough for the blur to be 4 px there and CSS
+  // stretches it back, which is many times less work than blurring every pixel of a 4K image.
   let wallBlob = null, wallCall = 0;
   const background = async (url, blur) => {
     const call = ++wallCall;
@@ -23,12 +25,15 @@
       img.crossOrigin = 'anonymous'; // the app allows youtube.com to read it, so the canvas can be saved
       img.src = url;
       await img.decode();
+      if (call !== wallCall) return; // the slider moved on while the image was read
       const cover = Math.max(innerWidth / img.naturalWidth, innerHeight / img.naturalHeight);
-      const canvas = new OffscreenCanvas(img.naturalWidth, img.naturalHeight);
+      const small = Math.min(1, 4 * cover / blur);
+      const canvas = new OffscreenCanvas(Math.ceil(img.naturalWidth * small), Math.ceil(img.naturalHeight * small));
       const ctx = canvas.getContext('2d');
-      ctx.filter = `blur(${blur / cover}px)`;
-      ctx.drawImage(img, 0, 0);
-      src = URL.createObjectURL(await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.9 }));
+      ctx.filter = `blur(${blur / cover * small}px)`;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      // Stretched, JPEG's squares would show: the small one is kept exact.
+      src = URL.createObjectURL(await canvas.convertToBlob(small < 1 ? { type: 'image/png' } : { type: 'image/jpeg', quality: 0.9 }));
     } catch { src = url; }
     // A later call (a slider being dragged) got there first: this one is dropped.
     if (call !== wallCall) { if (src !== url) URL.revokeObjectURL(src); return; }
@@ -42,12 +47,18 @@
   const c = document.createElement('canvas');
   c.id = 'yp-ambient'; c.width = 32; c.height = 18;
   const ctx = c.getContext('2d');
+  // Not while the window is minimised, and not again for a frame already drawn (a paused video).
+  let onScreen = true, drawn = -1;
   setInterval(() => {
+    if (!onScreen || document.hidden) return;
     const host = document.querySelector('ytd-watch-flexy #full-bleed-container');
     const v = host && host.querySelector('video');
     if (!v) return;
-    if (c.parentNode !== host) host.prepend(c);
-    if (c.offsetWidth && v.readyState >= 2) ctx.drawImage(v, 0, 0, c.width, c.height);
+    if (c.parentNode !== host) { host.prepend(c); drawn = -1; }
+    if (!c.offsetWidth) { drawn = -1; return; }
+    if (v.readyState < 2 || v.currentTime === drawn) return;
+    ctx.drawImage(v, 0, 0, c.width, c.height);
+    drawn = v.currentTime;
   }, 100);
 
   const svg = d => {
@@ -258,6 +269,7 @@
     },
     background,
     shown(on) {
+      onScreen = on;
       if (!on) { clearTimeout(nudge); nudge = null; } else if (!nudge) schedule(10000);
     },
   };

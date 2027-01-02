@@ -52,6 +52,14 @@
   // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
   // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
   const CHANGELOG = [
+    { version: '2.2.16', date: '2027-01-02',
+      changes: [
+        'Glaze no longer holds Windows back when it shuts down or restarts. It still saves your sign-in first.',
+        'Closing Glaze takes its window off the screen at once.',
+        'Starting Glaze again while it is minimised brings the window back maximized, if that is how you left it.',
+        'A background image that can’t be read no longer costs you the background you had.',
+        'The blurred background is made with less work, and the glow around a paused video is no longer redrawn.'
+      ] },
     { version: '2.2.15', date: '2026-12-27',
       changes: [
         'Desk Labs’ Now playing widget gets the video’s large picture from Glaze, so it is sharp at any size. It needs Desk Labs 0.4.1 or newer.'

@@ -140,10 +140,13 @@ public sealed class SettingsForm : Form
         if (!MainForm.BackgroundTypes.Contains(type)) return;
         try
         {
-            RemovePickedBackground();
+            // Made under another name first: an image that can't be read leaves the old background in place.
+            var target = Path.Combine(MainForm.PickedBackgroundDir, type == "webp" ? "background.webp" : "background.jpg");
             Directory.CreateDirectory(MainForm.PickedBackgroundDir);
-            if (type == "webp") File.Copy(dialog.FileName, Path.Combine(MainForm.PickedBackgroundDir, "background.webp"));
-            else SaveScreenSized(dialog.FileName, Path.Combine(MainForm.PickedBackgroundDir, "background.jpg"));
+            if (type == "webp") File.Copy(dialog.FileName, target + ".new", true);
+            else SaveScreenSized(dialog.FileName, target + ".new");
+            RemovePickedBackground();
+            File.Move(target + ".new", target);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or OutOfMemoryException)
         {

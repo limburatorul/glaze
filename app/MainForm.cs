@@ -197,7 +197,8 @@ public sealed class MainForm : Form
     /// brought one (already checked to be on YouTube).</summary>
     public void Open(string? url)
     {
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
+        // SW_RESTORE, not WindowState = Normal: a window minimised while maximized comes back maximized.
+        if (WindowState == FormWindowState.Minimized) Native.ShowWindow(Handle, Native.SW_RESTORE);
         Activate();
         if (url == null) return;
         // Kept as well, in case Start() is still on its way to its first navigation.
@@ -463,25 +464,50 @@ public sealed class MainForm : Form
     /// now and then. Left open when Windows shuts down, Glaze was killed with the fresh cookies still in
     /// memory, and the next start opened YouTube signed out. So the close waits for WebView2's browser
     /// process to exit, which is when it has saved everything.
+    /// A close by the user is put off for that wait, with the window already hidden. Windows shutting down
+    /// is never put off (a cancelled close there shows "this app is preventing shutdown"): the answer is
+    /// yes, and the same wait is done in OnFormClosed, once Windows says the shutdown is going ahead.
     /// </summary>
     private bool _flushed;
     protected override async void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (_flushed || e.Cancel || _env == null) return;
+        if (_flushed || e.Cancel || _env == null || e.CloseReason == CloseReason.WindowsShutDown) return;
         e.Cancel = true;
-        var exited = new TaskCompletionSource();
-        _env.BrowserProcessExited += (_, _) => exited.TrySetResult();
+        Hide();
+        using var browser = CloseWebViews();
+        if (browser != null) await Task.WhenAny(browser.WaitForExitAsync(), Task.Delay(5000));
+        _flushed = true;
+        Close();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        // Windows gives a window about 5 s here before it ends the process anyway.
+        if (!_flushed && _env != null && e.CloseReason == CloseReason.WindowsShutDown)
+        {
+            using var browser = CloseWebViews();
+            browser?.WaitForExit(4000);
+        }
+        try { File.Delete(UpNextFile); File.Delete(CoverFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        base.OnFormClosed(e);
+    }
+
+    /// <summary>Closes every web view, which is what lets WebView2's browser process exit; returns that
+    /// process, to wait for.</summary>
+    private System.Diagnostics.Process? CloseWebViews()
+    {
+        System.Diagnostics.Process? browser = null;
+        // Gone already (it crashed): nothing to wait for.
+        try { if (_web.CoreWebView2 != null) browser = System.Diagnostics.Process.GetProcessById((int)_web.CoreWebView2.BrowserProcessId); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or COMException) { }
         _settings?.Close();
         // Let go of first, so closing it here does not count as having read it.
         var whatsNew = _whatsNew;
         _whatsNew = null;
         whatsNew?.Close();
         _web.Dispose();
-        await Task.WhenAny(exited.Task, Task.Delay(5000));
-        try { File.Delete(UpNextFile); File.Delete(CoverFile); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        _flushed = true;
-        Close();
+        return browser;
     }
 
     /// <summary>
