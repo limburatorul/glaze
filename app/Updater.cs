@@ -44,6 +44,7 @@ public static class Updater
 
     // a test points these at a local server, a scratch folder and stand-ins that start nothing
     internal static string Feed = $"https://api.github.com/repos/{Repo}/releases/latest";
+    internal static string Page = $"https://github.com/{Repo}/releases/latest";
     internal static string Folder = Path.Combine(Path.GetTempPath(), "ProtagonistLabs", "Glaze");
     internal static string Exe = Environment.ProcessPath!;
     internal static Func<string, Task<int>> RunSetup = async setup =>
@@ -160,14 +161,29 @@ public static class Updater
     /// GitHub couldn't be asked or its answer couldn't be read.</summary>
     public static async Task<Release?> Latest()
     {
+        // The API answers an address 60 times an hour, and every Protagonist Labs app on the PC shares that.
+        // github.com's page for the latest release has no such limit and redirects to the tag, which is all
+        // the hourly check needs; the API is asked only when there is something newer to describe.
+        using var page = await Http.SendAsync(new HttpRequestMessage(HttpMethod.Head, Page), HttpCompletionOption.ResponseHeadersRead);
+        page.EnsureSuccessStatusCode();
+        var tag = page.RequestMessage!.RequestUri!.Segments[^1];
+        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version)) throw new JsonException($"tag {tag} is not a version");
+        if (version <= Current) return new Release(version, tag, "", "", 0, null);
+
         using var request = new HttpRequestMessage(HttpMethod.Get, Feed);
         request.Headers.UserAgent.ParseAdd("Glaze");
         using var response = await Http.SendAsync(request);
-        response.EnsureSuccessStatusCode(); // 403 (rate limit) and 5xx are failures, not "nothing new"
+        if (!response.IsSuccessStatusCode)
+        {
+            // The API refused: the release's file is still at its usual address. Without GitHub's checksum it
+            // is offered, and downloaded on the press of Install, as a release with no checksum always was.
+            var url = $"{Page[..^"latest".Length]}download/{tag}/{(Portable ? $"Glaze-{version}-portable.exe" : $"Glaze-Setup-{version}.exe")}";
+            using var file = await Http.SendAsync(new HttpRequestMessage(HttpMethod.Head, url), HttpCompletionOption.ResponseHeadersRead);
+            file.EnsureSuccessStatusCode();
+            return new Release(version, tag, "", url, file.Content.Headers.ContentLength ?? throw new HttpRequestException("no size"), null);
+        }
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = json.RootElement;
-        var tag = root.GetProperty("tag_name").GetString() ?? "";
-        if (!Version.TryParse(tag.TrimStart('v', 'V'), out var version)) throw new JsonException($"tag {tag} is not a version");
         var asset = root.GetProperty("assets").EnumerateArray()
             .FirstOrDefault(a => IsOurAsset(a.GetProperty("name").GetString() ?? ""));
         if (asset.ValueKind != JsonValueKind.Object) return null; // a release without our asset: nothing to install

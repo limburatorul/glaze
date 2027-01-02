@@ -14,7 +14,7 @@ namespace Glaze;
 internal static class Updates
 {
     private static readonly byte[] Setup = RandomNumberGenerator.GetBytes(3 * 1024 * 1024);
-    private static string _mode = "good"; // good, down, wrong, slow
+    private static string _mode = "good"; // good, down, wrong, slow, limited
     private static int _downloads;
     private static readonly List<string> Ran = [];
 
@@ -30,6 +30,7 @@ internal static class Updates
         _ = Serve(server, url);
 
         Updater.Feed = url + "latest";
+        Updater.Page = url + "page/latest";
         Updater.Folder = Path.Combine(root, "downloads");
         Updater.Exe = Path.Combine(root, "Glaze.exe");
         Dialog.Offscreen = true;
@@ -74,7 +75,12 @@ internal static class Updates
         try
         {
             var response = context.Response;
-            if (context.Request.Url!.AbsolutePath == "/latest")
+            var path = context.Request.Url!.AbsolutePath;
+            if (path == "/page/latest") response.Redirect(url + "page/tag/v99.0.0");
+            else if (path.StartsWith("/page/tag/")) { }
+            else if (path.StartsWith("/page/download/")) response.ContentLength64 = Setup.Length; // a HEAD: the size, no body
+            else if (path == "/latest" && _mode == "limited") response.StatusCode = 403;
+            else if (path == "/latest")
             {
                 var sha = Convert.ToHexString(SHA256.HashData(Setup)).ToLowerInvariant();
                 var json = $$"""{"tag_name":"v99.0.0","body":"## Notes\n- **Faster** pages, and a fix for the wallpaper.\n- More.","assets":[{"name":"Glaze-Setup-99.0.0.exe","size":{{Setup.Length}},"digest":"sha256:{{sha}}","browser_download_url":"{{url}}setup"},{"name":"Glaze-99.0.0-portable.exe","size":{{Setup.Length}},"digest":"sha256:{{sha}}","browser_download_url":"{{url}}setup"}]}""";
@@ -110,6 +116,11 @@ internal static class Updates
     private static async Task Checks(Form owner)
     {
         var file = Path.Combine(Updater.Folder, "Glaze-Setup-99.0.0.exe");
+
+        _mode = "limited";
+        var offered = await Updater.Latest();
+        Check(offered is { Tag: "v99.0.0", Sha256: null } && offered.AssetSize == Setup.Length && offered.AssetUrl.EndsWith("/page/download/v99.0.0/Glaze-Setup-99.0.0.exe"),
+            "the API refuses (403): the release is still found, by its page and its file's address");
 
         _mode = "down";
         var answer = await Updater.Check(owner, manual: false);

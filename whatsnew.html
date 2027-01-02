@@ -52,6 +52,10 @@
   // Newest first. A new version adds its entry here; a new x.y.0 also gets a title for its banner.
   // Built into the exe with the rest of the page (Glaze.csproj), so it reads offline.
   const CHANGELOG = [
+    { version: '2.2.17', date: '2027-01-02',
+      changes: [
+        'Checking for updates no longer fails when GitHub has had too many requests from your network in the last hour.'
+      ] },
     { version: '2.2.16', date: '2027-01-02',
       changes: [
         'Glaze no longer holds Windows back when it shuts down or restarts. It still saves your sign-in first.',
